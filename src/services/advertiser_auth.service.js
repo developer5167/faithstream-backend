@@ -33,7 +33,7 @@ exports.register = async ({ companyName, email, password, phone }) => {
   // Clear the OTP record so it can't be reused
   await otpService.clearOTP(email);
 
-  const token = jwt.sign({ id: advertiser.id, type: 'advertiser' });
+  const token = jwt.signAdvertiser(advertiser.id);
   await advertiserRepo.saveToken(advertiser.id, token);
 
   return {
@@ -58,7 +58,7 @@ exports.login = async ({ email, password }) => {
 
   if (advertiser.status !== 'ACTIVE') throw new AppError('Account is suspended');
 
-  const token = jwt.sign({ id: advertiser.id, type: 'advertiser' });
+  const token = jwt.signAdvertiser(advertiser.id);
   await advertiserRepo.saveToken(advertiser.id, token);
 
   return {

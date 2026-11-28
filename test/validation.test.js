@@ -14,7 +14,7 @@ before(async () => {
   userId = await createUser('Listener');
   server = app.listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
-  token = jwt.sign({ id: userId, is_admin: false }, 'test-session');
+  token = jwt.signAccess({ id: userId, is_admin: false }, 'test-session');
 });
 after(async () => { server.close(); await close(); });
 

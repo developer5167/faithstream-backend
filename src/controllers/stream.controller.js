@@ -1,11 +1,13 @@
 const streamService = require('../services/stream.service');
 const redisClient = require('../config/redis');
+const jwtUtil = require('../utils/jwt.util');
 const { sendError, statusOf } = require('../utils/errors');
 
 exports.getStreamUrl = async (req, res) => {
   const url = await streamService.getStreamUrl(
     req.params.songId,
-    req.user.id
+    req.user.id,
+    req.user.sessionId
   );
   res.json({ url });
 };
@@ -17,12 +19,11 @@ exports.getHlsPlaylist = async (req, res) => {
 
     if (!token) return res.status(401).json({ error: 'Missing playback token' });
 
-    // Validate token manually (allows flutter to play via query param natively)
-    const jwt = require('jsonwebtoken');
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-    if (decoded.purpose !== 'hls') {
-      return res.status(401).json({ error: 'Invalid playback token' });
+    // Playback token in the query string (the player can't send headers):
+    // only valid for this song, and dies with the session that requested it.
+    const decoded = jwtUtil.verifyHls(token, songId);
+    if (await redisClient.get(`bl_session:${decoded.sessionId}`)) {
+      return res.status(401).json({ error: 'Session has been revoked' });
     }
 
     const m3u8Content = await streamService.getHlsPlaylist(songId, decoded.id);

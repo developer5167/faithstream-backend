@@ -14,9 +14,9 @@ const app = express();
 // - In DEVELOPMENT: falls back to `1` (trust first hop) so ngrok/local proxies work.
 const trustedProxy = process.env.TRUSTED_PROXY_IP || 1;
 app.set('trust proxy', trustedProxy);
-app.use(
-  cors({
-    origin: [
+
+// Browser origins allowed to call the API (CORS) and to send cookie-authenticated writes (CSRF).
+const ALLOWED_ORIGINS = [
       "http://localhost:8080",
       "http://localhost:3000",
       "https://faithstream.admin.sotersystems.in",
@@ -24,7 +24,10 @@ app.use(
       "https://faithstream.sotersystems.in",
       "https://faithstream.ads.sotersystems.in",
       "http://192.168.15.165:5173"
-    ],
+    ];
+app.use(
+  cors({
+    origin: ALLOWED_ORIGINS,
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
     credentials: true,          // Required: allows browser to send/receive cookies cross-origin
@@ -55,6 +58,9 @@ app.use(helmet());
 // Cookie parser — required to read HttpOnly cookies in middleware
 app.use(cookieParser());
 
+// Cookie-authenticated writes must come from our own sites
+app.use(require("./middlewares/csrf.middleware")(ALLOWED_ORIGINS));
+
 // Default JSON parser with size limit (registered AFTER webhook route)
 app.use(express.json({ limit: '1mb' }));
 
@@ -71,8 +77,8 @@ const { strictLimiter, looseLimiter, contentLimiter, adminLimiter } = require(".
 /* -------------------- ROUTES -------------------- */
 
 // 🔐 Auth
-app.use("/api/auth", strictLimiter, require("./routes/auth.routes"));
-app.use("/api/advertiser-auth", strictLimiter, require("./routes/advertiser_auth.routes"));
+app.use("/api/auth", looseLimiter, require("./routes/auth.routes"));
+app.use("/api/advertiser-auth", looseLimiter, require("./routes/advertiser_auth.routes"));
 
 // Removing generic `app.use(globalLimiter)` which restricted safe routes needlessly
 // Instead, adding looseLimiter only where high traffic usually lives

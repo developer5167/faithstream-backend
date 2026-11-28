@@ -10,7 +10,7 @@ let server, base, token;
 before(async () => {
   server = app.listen(0);
   base = `http://127.0.0.1:${server.address().port}`;
-  token = jwt.sign({ id: '00000000-0000-0000-0000-000000000001', is_admin: false }, 'test-session');
+  token = jwt.signAccess({ id: '00000000-0000-0000-0000-000000000001', is_admin: false }, 'test-session');
 });
 after(async () => { server.close(); await close(); });
 

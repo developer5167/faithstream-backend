@@ -1,27 +1,23 @@
 const jwtUtil = require('../utils/jwt.util');
+const redisClient = require('../config/redis');
 
 /**
- * Optional authentication middleware
- * Attempts to authenticate the user, but continues even if authentication fails
- * Sets req.user if token is valid, otherwise req.user is undefined
+ * Optional authentication middleware.
+ * Sets req.user for a valid, unrevoked access token; otherwise the request
+ * continues anonymously (req.user = null).
  */
-module.exports = (req, res, next) => {
-  const authHeader = req.headers.authorization;
-
-  // ✅ SUPPORT: Both Mobile (Authorization Header) and Web (HttpOnly 'token' cookie)
-  const token = (req.headers.authorization?.split(' ')[1]) || req.cookies?.token;
-
-  if (!token) {
-    return next();
-  }
+module.exports = async (req, res, next) => {
+  const token = req.headers.authorization?.split(' ')[1] || req.cookies?.token;
+  if (!token) return next();
 
   try {
-    const decoded = jwtUtil.verify(token);
-    req.user = decoded;
-  } catch (err) {
-    // Token invalid, but continue without auth
+    const decoded = jwtUtil.verifyAccess(token);
+    const revoked =
+      (await redisClient.get(`bl_token:${token}`)) ||
+      (await redisClient.get(`bl_session:${decoded.sessionId}`));
+    req.user = revoked ? null : decoded;
+  } catch {
     req.user = null;
   }
-
   next();
 };

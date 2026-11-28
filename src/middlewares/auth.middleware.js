@@ -10,7 +10,8 @@ module.exports = async (req, res, next) => {
   }
 
   try {
-    const decoded = jwtUtil.verify(token);
+    // Only access tokens: refresh, reset, HLS and advertiser tokens use other keys.
+    const decoded = jwtUtil.verifyAccess(token);
 
     // Fast-Path Optimization (Phase 4): 
     // Instead of querying `user_tokens` in PostgreSQL on every single API request,
@@ -25,11 +26,11 @@ module.exports = async (req, res, next) => {
     // Phase 7: Concurrent Device Limits
     // If the entire session was killed because the user gave their password to a 4th person,
     // intercept it and physically revoke all access.
-    if (decoded.sessionId) {
-      const isSessionRevoked = await redisClient.get(`bl_session:${decoded.sessionId}`);
-      if (isSessionRevoked) {
-        return res.status(401).json({ error: 'Session has been revoked due to device limits' });
-      }
+    // Every access token has a session (verifyAccess enforces it), so logout,
+    // password changes and the device limit always take effect.
+    const isSessionRevoked = await redisClient.get(`bl_session:${decoded.sessionId}`);
+    if (isSessionRevoked) {
+      return res.status(401).json({ error: 'Session has been revoked' });
     }
 
     req.user = decoded;

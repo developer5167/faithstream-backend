@@ -1,4 +1,5 @@
 const advertiserAuthService = require('../services/advertiser_auth.service');
+const { authCookieOptions, clearCookieOptions } = require('../utils/cookies');
 const { sendError } = require('../utils/errors');
 
 exports.initiateSignup = async (req, res) => {
@@ -24,12 +25,7 @@ exports.register = async (req, res) => {
   try {
     const result = await advertiserAuthService.register(req.body);
     // ✅ Set HttpOnly cookie on successful registration too
-    res.cookie('advertiser_token', result.token, {
-      httpOnly: true,
-      sameSite: 'none',
-      secure: process.env.NODE_ENV === 'production',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie('advertiser_token', result.token, authCookieOptions());
     res.json({ advertiser: result.advertiser });
   } catch (err) {
     sendError(res, err);
@@ -40,12 +36,7 @@ exports.login = async (req, res) => {
   try {
     const result = await advertiserAuthService.login(req.body);
     // ✅ Set as HttpOnly cookie — JS on the page CANNOT read this token
-    res.cookie('advertiser_token', result.token, {
-      httpOnly: true,          // Block JS access entirely
-      sameSite: 'none',      // Must be none for cross-subdomain API usage
-      secure: process.env.NODE_ENV === 'production', // HTTPS only in prod
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-    });
+    res.cookie('advertiser_token', result.token, authCookieOptions());
     // Send advertiser data only — no token in JSON body
     res.json({ advertiser: result.advertiser });
   } catch (err) {
@@ -99,7 +90,7 @@ exports.logout = async (req, res) => {
       await advertiserAuthService.logout(req.user.id, token);
     }
     // ✅ Clear the cookie — browser discards it immediately
-    res.clearCookie('advertiser_token', { httpOnly: true, sameSite: 'none', secure: process.env.NODE_ENV === 'production' });
+    res.clearCookie('advertiser_token', clearCookieOptions());
     res.json({ message: 'Logged out successfully' });
   } catch (err) {
     sendError(res, err);

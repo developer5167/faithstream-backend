@@ -3,12 +3,12 @@ const streamRepo = require('../repositories/stream.repo');
 const recentlyPlayedRepo = require('../repositories/recentlyPlayed.repo');
 const s3Util = require('../utils/s3.util');
 const redisClient = require('../config/redis');
-const jwt = require('jsonwebtoken');
+const jwtUtil = require('../utils/jwt.util');
 const { AppError } = require('../utils/errors');
 
 const DEDUP_WINDOW_MS = 5000; // 5 seconds
 
-exports.getStreamUrl = async (songId, userId) => {
+exports.getStreamUrl = async (songId, userId, sessionId) => {
   const song = await songRepo.findApprovedById(songId);
 
   if (!song) {
@@ -30,7 +30,8 @@ exports.getStreamUrl = async (songId, userId) => {
   }
 
   if (song.audio_processed_url && song.audio_processed_url.endsWith('.m3u8')) {
-     const token = jwt.sign({ id: userId, purpose: 'hls' }, process.env.JWT_SECRET, { expiresIn: '6h' });
+     // Scoped to this song and session: it travels in a URL, so it must not work as an API key.
+     const token = jwtUtil.signHls({ userId, songId: song.id, sessionId });
      const appUrl = process.env.APP_URL || process.env.VITE_API_URL || 'http://localhost:9000';
      return `${appUrl}/api/stream/${song.id}/hls.m3u8?token=${token}`;
   }

@@ -26,18 +26,13 @@ router.post('/presigned-url', uploadLimiter, async (req, res, next) => {
         return res.status(401).json({ error: 'Authentication required' });
     }
 
+    // Advertiser and user tokens are signed with different keys: route to the
+    // middleware whose key verifies it (that middleware then checks it fully).
     try {
-        // ✅ SECURE: Verify cryptographic signature FIRST — forged payloads will throw here
-        const verified = jwtUtil.verify(token);
-
-        // Now it's safe to trust the `type` claim
-        if (verified.type === 'advertiser') {
-            return advertiserAuth(req, res, next);
-        } else {
-            return auth(req, res, next);
-        }
-    } catch (e) {
-        return res.status(401).json({ error: 'Invalid or expired token' });
+        jwtUtil.verifyAdvertiser(token);
+        return advertiserAuth(req, res, next);
+    } catch {
+        return auth(req, res, next);
     }
 }, validate(schemas.upload.presign), controller.getPresignedUrl);
 

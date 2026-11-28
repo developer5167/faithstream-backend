@@ -14,7 +14,7 @@ module.exports = async (req, res, next) => {
   }
 
   try {
-    const decoded = jwtUtil.verify(token);
+    const decoded = jwtUtil.verifyAdvertiser(token);
     
     // Safety check: ensure it's an advertiser token
     if (decoded.type !== 'advertiser') {

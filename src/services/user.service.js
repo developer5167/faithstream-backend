@@ -89,15 +89,7 @@ class UserService {
     }
 
     try {
-      // Invalidate all sessions in Redis
-      const sessionKey = `user_sessions:${userId}`;
-      const allSessions = await redisClient.zRange(sessionKey, 0, -1);
-      if (allSessions && allSessions.length > 0) {
-        for (const sessId of allSessions) {
-          await redisClient.set(`bl_session:${sessId}`, '1', { EX: 2592000 });
-        }
-      }
-      await redisClient.del(sessionKey);
+      await require('./session.service').revokeAllSessions(userId);
     } catch (redisError) {
       console.error('Failed to invalidate sessions in Redis during account deletion', redisError);
     }

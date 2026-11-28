@@ -149,10 +149,8 @@ exports.createArtistAccount = async (adminId, { name, email, artist_name, bio })
     description: `Admin created artist account for "${name}" (${email})`,
   });
 
-  // Generate token so artist can start using immediately
-  const updatedUser = await userRepo.findById(user.id);
-  const token = jwt.sign(updatedUser);
-  await userRepo.saveToken(user.id, token);
+  // (No token is issued here: the artist logs in with the emailed credentials.
+  //  A token minted outside a session could never be revoked.)
 
   const result = {
     user: {
