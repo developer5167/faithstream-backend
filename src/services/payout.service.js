@@ -1,3 +1,4 @@
+const db = require('../config/db');
 const payoutRepo = require('../repositories/payout.repo');
 const notificationService = require('./notification.service');
 
@@ -13,44 +14,83 @@ const ARTIST_CUT   = 0.70;
 /**
  * Run monthly payout calculation for a given month (YYYY-MM).
  * Calculates each artist's pro-rata share and credits their wallet.
+ *
+ * Safe to run more than once for the same month (cron + admin trigger, or
+ * several server instances): wallets only move by the difference from the
+ * previous run, the whole month is one transaction, and a per-month
+ * Postgres advisory lock stops two runs from overlapping.
  */
 exports.calculateMonthlyPayouts = async (month) => {
-  const totalRevenue = await streamRepo.getMonthlyRevenue(month);
-  if (totalRevenue === 0) return { month, totalRevenue: 0, artists: 0, message: 'No revenue for this month' };
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
 
-  const artistPool   = totalRevenue * ARTIST_CUT;
-  const totalStreams  = await streamRepo.getTotalStreamsForMonth(month);
-  if (totalStreams === 0) return { month, totalRevenue, artists: 0, message: 'No streams for this month' };
+    const lock = await client.query(
+      `SELECT pg_try_advisory_xact_lock(hashtext($1)) AS locked`,
+      [`monthly_payout:${month}`]
+    );
+    if (!lock.rows[0].locked) {
+      await client.query('ROLLBACK');
+      return { month, skipped: true, message: 'A payout run for this month is already in progress' };
+    }
 
-  const artistStreams = await streamRepo.getMonthlyArtistStreams(month);
+    const totalRevenue = await streamRepo.getMonthlyRevenue(month);
+    if (totalRevenue === 0) {
+      await client.query('ROLLBACK');
+      return { month, totalRevenue: 0, artists: 0, message: 'No revenue for this month' };
+    }
 
-  let credited = 0;
-  for (const row of artistStreams) {
-    const share  = parseInt(row.streams) / totalStreams;
-    const amount = parseFloat((artistPool * share).toFixed(2));
+    const artistPool   = totalRevenue * ARTIST_CUT;
+    const totalStreams = await streamRepo.getTotalStreamsForMonth(month);
+    if (totalStreams === 0) {
+      await client.query('ROLLBACK');
+      return { month, totalRevenue, artists: 0, message: 'No streams for this month' };
+    }
 
-    if (amount <= 0) continue;
+    const artistStreams = await streamRepo.getMonthlyArtistStreams(month);
 
-    // Record the earnings row
-    await payoutRepo.create({
-      artist_user_id: row.artist_user_id,
+    let credited = 0;
+    let walletAdjustments = 0;
+    let amountCreditedThisRun = 0;
+
+    for (const row of artistStreams) {
+      const share  = parseInt(row.streams) / totalStreams;
+      const amount = parseFloat((artistPool * share).toFixed(2));
+
+      if (amount <= 0) continue;
+
+      const { delta } = await payoutRepo.recordMonthlyEarning(client, {
+        artist_user_id: row.artist_user_id,
+        month,
+        total_streams:  parseInt(row.streams),
+        amount,
+      });
+
+      credited++;
+      if (delta !== 0) {
+        walletAdjustments++;
+        amountCreditedThisRun += delta;
+      }
+    }
+
+    await client.query('COMMIT');
+
+    return {
       month,
-      total_streams:  parseInt(row.streams),
-      amount,
-    });
-
-    // Credit wallet
-    await payoutRepo.creditWallet(row.artist_user_id, amount);
-    credited++;
+      totalRevenue,
+      artistPool,
+      totalStreams,
+      artistsProcessed: artistStreams.length,
+      artistsCredited: credited,
+      walletAdjustments,
+      amountCreditedThisRun: Math.round(amountCreditedThisRun * 100) / 100,
+    };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
   }
-
-  return {
-    month,
-    totalRevenue,
-    artistPool,
-    totalStreams,
-    artistsCredited: credited,
-  };
 };
 
 // ─── Artist Earnings ──────────────────────────────────────────────────────────

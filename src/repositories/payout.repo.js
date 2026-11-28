@@ -2,8 +2,23 @@ const db = require('../config/db');
 
 // ─── Earnings (existing, extended) ───────────────────────────────────────────
 
-exports.create = async ({ artist_user_id, month, total_streams, amount }) => {
-  await db.query(
+/**
+ * Records an artist's earnings for a month and moves their wallet by the
+ * DIFFERENCE from what was recorded before, so re-running a month never
+ * pays twice. Must be called with a client inside an open transaction.
+ *
+ * @returns {{ previousAmount: number, delta: number }}
+ */
+exports.recordMonthlyEarning = async (client, { artist_user_id, month, total_streams, amount }) => {
+  const prev = await client.query(
+    `SELECT amount FROM artist_earnings
+     WHERE artist_user_id = $1 AND month = $2
+     FOR UPDATE`,
+    [artist_user_id, month]
+  );
+  const previousAmount = prev.rows[0] ? Number(prev.rows[0].amount) : 0;
+
+  await client.query(
     `INSERT INTO artist_earnings
        (artist_user_id, month, total_streams, amount)
      VALUES ($1, $2, $3, $4)
@@ -11,6 +26,24 @@ exports.create = async ({ artist_user_id, month, total_streams, amount }) => {
      DO UPDATE SET total_streams = $3, amount = $4`,
     [artist_user_id, month, total_streams, amount]
   );
+
+  // Work in paise to avoid floating-point drift.
+  const delta = (Math.round(amount * 100) - Math.round(previousAmount * 100)) / 100;
+
+  if (delta !== 0) {
+    await client.query(
+      `INSERT INTO artist_wallets (artist_user_id, balance, total_earned, updated_at)
+       VALUES ($1, $2, $2, NOW())
+       ON CONFLICT (artist_user_id)
+       DO UPDATE SET
+         balance      = artist_wallets.balance + $2,
+         total_earned = artist_wallets.total_earned + $2,
+         updated_at   = NOW()`,
+      [artist_user_id, delta]
+    );
+  }
+
+  return { previousAmount, delta };
 };
 
 exports.getAll = async () => {
@@ -69,19 +102,6 @@ exports.upsertWallet = async (artistUserId) => {
      VALUES ($1)
      ON CONFLICT (artist_user_id) DO NOTHING`,
     [artistUserId]
-  );
-};
-
-exports.creditWallet = async (artistUserId, amount) => {
-  await db.query(
-    `INSERT INTO artist_wallets (artist_user_id, balance, total_earned, updated_at)
-     VALUES ($1, $2, $2, NOW())
-     ON CONFLICT (artist_user_id)
-     DO UPDATE SET
-       balance      = artist_wallets.balance + $2,
-       total_earned = artist_wallets.total_earned + $2,
-       updated_at   = NOW()`,
-    [artistUserId, amount]
   );
 };
 

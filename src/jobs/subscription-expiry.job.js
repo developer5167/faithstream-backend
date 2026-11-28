@@ -1,12 +1,13 @@
 const cron        = require('node-cron');
 const subService  = require('../services/subscription.service');
 const notificationService = require('../services/notification.service');
+const { runOncePerSlot } = require('../utils/cronLock');
 
 /**
  * Daily at 02:00 AM — expire overdue subscriptions and notify users.
  */
 module.exports = () => {
-  cron.schedule('0 2 * * *', async () => {
+  cron.schedule('0 2 * * *', runOncePerSlot('subscription-expiry', async () => {
     console.log('[Cron] Running subscription expiry sweep...');
     try {
       const expired = await subService.expireSubscriptions();
@@ -24,7 +25,7 @@ module.exports = () => {
     } catch (err) {
       console.error('[Cron] Subscription expiry error:', err);
     }
-  });
+  }));
   console.log('[Cron] Subscription expiry job registered (daily 02:00)');
 };
 

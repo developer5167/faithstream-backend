@@ -10,11 +10,12 @@ app.listen(process.env.PORT, () => {
 function _startCronJobs() {
   try {
     const cron = require('node-cron');
+    const { runOncePerSlot } = require('./utils/cronLock');
     const payoutJob = require('./jobs/monthly-payout.job');
     const expiryJob = require('./jobs/subscription-expiry.job');
 
     // Monthly payout: 02:00 AM on the 1st of every month
-    cron.schedule('0 2 1 * *', async () => {
+    cron.schedule('0 2 1 * *', runOncePerSlot('monthly-payout', async () => {
       const now  = new Date();
       const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
       const month = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
@@ -25,7 +26,7 @@ function _startCronJobs() {
       } catch (err) {
         logger.error('[Cron] Monthly payout failed', { error: err.message });
       }
-    });
+    }));
     logger.info('[Cron] Monthly payout job scheduled (1st of every month @ 02:00 AM)');
 
     // Daily subscription expiry: 02:00 AM every day

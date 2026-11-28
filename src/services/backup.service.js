@@ -142,14 +142,15 @@ function runBackup() {
 
 function initBackupCron() {
   // Schedule to run exactly at 03:00 AM IST regardless of server timezone
-  cron.schedule('0 3 * * *', async () => {
+  const { runOncePerSlot } = require('../utils/cronLock');
+  cron.schedule('0 3 * * *', runOncePerSlot('db-backup', async () => {
     logger.info('[Cron] Triggering daily database backup (03:00 AM IST)');
     try {
       await runBackup();
     } catch (err) {
       logger.error('[Cron] Database backup failed', { error: err.message });
     }
-  }, {
+  }), {
     scheduled: true,
     timezone: "Asia/Kolkata"
   });

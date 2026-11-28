@@ -7,3 +7,8 @@
 .env.production
 .env*
 /backups
+
+# Database dumps and backups must never be committed
+*.dump
+*.backup
+*.sql.gz

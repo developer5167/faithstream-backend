@@ -1,6 +1,7 @@
 const cron = require('node-cron');
 const adRepo = require('../repositories/ad.repo');
 const AWS = require('aws-sdk');
+const { runOncePerSlot } = require('../utils/cronLock');
 
 const s3 = new AWS.S3({
   accessKeyId: process.env.AWS_ACCESS_KEY,
@@ -10,7 +11,7 @@ const s3 = new AWS.S3({
 
 // Run every hour
 const startAdCleanupJob = () => {
-  cron.schedule('0 * * * *', async () => {
+  cron.schedule('0 * * * *', runOncePerSlot('ad-cleanup', async () => {
     console.log('[Ad Cleanup Job] Checking for expired ads...');
     try {
       const expiredAds = await adRepo.getExpiredWithS3Keys();
@@ -34,7 +35,7 @@ const startAdCleanupJob = () => {
     } catch (error) {
       console.error('[Ad Cleanup Job] Error running ad cleanup job:', error);
     }
-  });
+  }));
 };
 
 module.exports = { startAdCleanupJob };

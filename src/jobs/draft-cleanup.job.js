@@ -1,6 +1,7 @@
 const albumService = require('../services/album.service');
 const albumRepo = require('../repositories/album.repo');
 const cron = require('node-cron');
+const { runOncePerSlot } = require('../utils/cronLock');
 
 /**
  * Job to clean up draft albums older than 7 days.
@@ -32,6 +33,6 @@ async function runDraftCleanup() {
 // Export a function to schedule the job
 module.exports = () => {
     // Run daily at 03:00 AM
-    cron.schedule('0 3 * * *', runDraftCleanup);
+    cron.schedule('0 3 * * *', runOncePerSlot('draft-cleanup', runDraftCleanup));
     console.log('[Cron] Draft cleanup job scheduled (Daily @ 03:00 AM)');
 };
