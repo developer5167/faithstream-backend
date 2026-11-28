@@ -8,6 +8,51 @@ const { AppError } = require('../utils/errors');
 
 const DEDUP_WINDOW_MS = 5000; // 5 seconds
 
+// ── Play counting (artists are paid per counted play) ──────────────────────
+//
+// A play only counts if playback really started and enough real time has
+// passed: fetching a stream URL issues a "play ticket" (start time); a
+// logged play counts if (now - ticket) covers the claimed listening time,
+// then the ticket moves to now. Plus caps per user. Without this, posting
+// to /stream/log in a loop produced paid plays at ~12/min per song.
+const PLAY_TICKET_TTL_SECONDS = 24 * 60 * 60;
+const MIN_COUNTED_SECONDS = 30;
+const CLOCK_TOLERANCE_MS = 5000;
+const MAX_COUNTED_PER_HOUR = 40;        // across all songs, per user
+const MAX_COUNTED_PER_SONG_PER_DAY = 10; // per user and song
+exports.PLAY_LIMITS = { MIN_COUNTED_SECONDS, MAX_COUNTED_PER_HOUR, MAX_COUNTED_PER_SONG_PER_DAY };
+
+exports.issuePlayTicket = async (userId, songId) => {
+  // NX: re-fetching the URL (queue rebuilds) must not reset the clock forward
+  await redisClient.set(`play_ticket:${userId}:${songId}`, String(Date.now()), { NX: true, EX: PLAY_TICKET_TTL_SECONDS });
+};
+
+const COUNT_PLAY = `
+local from = redis.call('GET', KEYS[1])
+if not from then return 'no_ticket' end
+local now = tonumber(ARGV[1])
+if now - tonumber(from) + tonumber(ARGV[3]) < tonumber(ARGV[2]) then return 'too_fast' end
+if tonumber(redis.call('GET', KEYS[2]) or '0') >= tonumber(ARGV[4]) then return 'hour_cap' end
+if tonumber(redis.call('GET', KEYS[3]) or '0') >= tonumber(ARGV[5]) then return 'day_cap' end
+redis.call('SET', KEYS[1], ARGV[1], 'KEEPTTL')
+if redis.call('INCR', KEYS[2]) == 1 then redis.call('EXPIRE', KEYS[2], 3600) end
+if redis.call('INCR', KEYS[3]) == 1 then redis.call('EXPIRE', KEYS[3], 86400) end
+return 'counted'
+`;
+
+/** @returns {Promise<'counted'|'short'|'no_ticket'|'too_fast'|'hour_cap'|'day_cap'>} */
+exports.checkPlay = async (userId, songId, durationSeconds) => {
+  if (!(durationSeconds >= MIN_COUNTED_SECONDS)) return 'short';
+  const now = Date.now();
+  const hour = Math.floor(now / 3_600_000);
+  const day = new Date(now).toISOString().slice(0, 10);
+  return redisClient.eval(COUNT_PLAY, {
+    keys: [`play_ticket:${userId}:${songId}`, `plays_hour:${userId}:${hour}`, `plays_day:${userId}:${songId}:${day}`],
+    arguments: [String(now), String(durationSeconds * 1000), String(CLOCK_TOLERANCE_MS),
+      String(MAX_COUNTED_PER_HOUR), String(MAX_COUNTED_PER_SONG_PER_DAY)],
+  });
+};
+
 exports.getStreamUrl = async (songId, userId, sessionId) => {
   const song = await songRepo.findApprovedById(songId);
 
@@ -28,6 +73,8 @@ exports.getStreamUrl = async (songId, userId, sessionId) => {
        throw new AppError('DAILY_LIMIT_REACHED');
      }
   }
+
+  await exports.issuePlayTicket(userId, song.id);
 
   if (song.audio_processed_url && song.audio_processed_url.endsWith('.m3u8')) {
      // Scoped to this song and session: it travels in a URL, so it must not work as an API key.

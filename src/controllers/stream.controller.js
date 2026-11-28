@@ -51,14 +51,16 @@ exports.logStream = async (req, res) => {
     // persistent PostgreSQL `INSERT` on the main thread, we enqueue it into
     // RAM instantly via Redis. A background cron job will flush the queue 
     // every 10 seconds.
-    const payload = JSON.stringify({
-      songId,
-      userId,
-      duration,
-      timestamp: Date.now()
-    });
-
-    await redisClient.rPush('stream_analytics_queue', payload);
+    // Only plays that pass the server-side checks reach the payout counts.
+    const verdict = await streamService.checkPlay(userId, songId, duration);
+    if (verdict === 'counted') {
+      await redisClient.rPush('stream_analytics_queue', JSON.stringify({
+        songId,
+        userId,
+        duration,
+        timestamp: Date.now(),
+      }));
+    }
 
     // INSTANTLY increment the 2-play daily limit cache so the user can't 
     // bypass the limit by playing songs rapidly before the 10s worker runs.
@@ -77,7 +79,7 @@ exports.logStream = async (req, res) => {
       }
     }
 
-    res.json({ ok: true });
+    res.json({ ok: true, counted: verdict === 'counted' });
   } catch (error) {
     console.error('Redis RPUSH stream error:', error);
     res.status(statusOf(error, 500)).json({ error: 'Internal Server Error' });
