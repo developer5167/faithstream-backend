@@ -6,6 +6,7 @@ const jwt = require('../utils/jwt.util');
 const otpService = require('./otp.service');
 const notificationService = require('./notification.service');
 const db = require('../config/db');
+const { AppError } = require('../utils/errors');
 
 exports.requestArtist = async (userId, data) => {
   const existing = await artistRepo.findByUserId(userId);
@@ -17,14 +18,14 @@ exports.requestArtist = async (userId, data) => {
       
       if (rejectedAt > thirtyDaysAgo) {
         const daysRemaining = Math.ceil((rejectedAt.getTime() - thirtyDaysAgo.getTime()) / (1000 * 60 * 60 * 24));
-        throw new Error(`Your previous application was rejected. Please wait ${daysRemaining} more days before reapplying.`);
+        throw new AppError(`Your previous application was rejected. Please wait ${daysRemaining} more days before reapplying.`);
       }
       
       // If cooldown is over, reset the profile for a new request
       await db.query(`DELETE FROM artist_profiles_supportings WHERE artist_id = $1`, [existing.id]);
       await db.query(`DELETE FROM artist_profiles WHERE id = $1`, [existing.id]);
     } else {
-      throw new Error('Artist request already exists');
+      throw new AppError('Artist request already exists');
     }
   }
 
@@ -91,7 +92,7 @@ exports.getVerifiedArtists = async (options = {}) => {
 exports.getVerifiedArtistById = async (artistId) => {
   const artist = await artistRepo.getVerifiedArtistById(artistId);
   if (!artist) {
-    throw new Error('Artist not found');
+    throw new AppError('Artist not found');
   }
   return artist;
 };
@@ -116,7 +117,7 @@ exports.createArtistAccount = async (adminId, { name, email, artist_name, bio })
   // Check if email already exists
   const existing = await userRepo.findByEmail(email);
   if (existing) {
-    throw new Error('An account with this email already exists');
+    throw new AppError('An account with this email already exists');
   }
 
   // Generate secure temporary password

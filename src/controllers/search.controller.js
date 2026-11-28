@@ -1,4 +1,5 @@
 const searchService = require('../services/search.service');
+const { sendError } = require('../utils/errors');
 
 exports.searchAll = async (req, res) => {
   try {
@@ -15,6 +16,6 @@ exports.searchAll = async (req, res) => {
     res.json(results);
   } catch (error) {
     console.error('Search error:', error);
-    res.status(500).json({ error: error.message });
+    sendError(res, error);
   }
 };

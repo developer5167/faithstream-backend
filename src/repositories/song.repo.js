@@ -1,3 +1,4 @@
+const { AppError } = require('../utils/errors');
 const db = require('../config/db');
 const s3Util = require('../utils/s3.util');
 
@@ -167,7 +168,7 @@ exports.update = async (songId, data) => {
   }
 
   if (fields.length === 0) {
-    throw new Error('No fields to update');
+    throw new AppError('No fields to update');
   }
 
   values.push(songId);
@@ -328,7 +329,7 @@ exports.mergeSongs = async (masterId, duplicateId) => {
 const { validate: isUuid } = require('uuid');
 
 if (!isUuid(masterId) || !isUuid(duplicateId)) {
-  throw new Error('Invalid UUID provided');
+  throw new AppError('Invalid UUID provided');
 }
   const client = await db.connect();
   try {

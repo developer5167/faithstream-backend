@@ -1,4 +1,5 @@
 const playlistService = require('../services/playlist.service');
+const { publicMessage, statusOf } = require('../utils/errors');
 
 class PlaylistController {
   // GET /playlists - Get all user playlists
@@ -14,10 +15,10 @@ class PlaylistController {
       });
     } catch (error) {
       console.error('Error getting playlists:', error);
-      res.status(500).json({
+      res.status(statusOf(error, 500)).json({
         success: false,
         message: 'Failed to get playlists',
-        error: error.message
+        error: publicMessage(error)
       });
     }
   }
@@ -40,8 +41,8 @@ class PlaylistController {
       const statusCode = error.message.includes('not found') ? 404 : 500;
       res.status(statusCode).json({
         success: false,
-        message: error.message || 'Failed to get playlist',
-        error: error.message
+        message: publicMessage(error, 'Failed to get playlist'),
+        error: publicMessage(error)
       });
     }
   }
@@ -73,10 +74,10 @@ class PlaylistController {
       });
     } catch (error) {
       console.error('Error creating playlist:', error);
-      res.status(500).json({
+      res.status(statusOf(error, 500)).json({
         success: false,
-        message: error.message || 'Failed to create playlist',
-        error: error.message
+        message: publicMessage(error, 'Failed to create playlist'),
+        error: publicMessage(error)
       });
     }
   }
@@ -106,8 +107,8 @@ class PlaylistController {
       const statusCode = error.message.includes('not found') ? 404 : 500;
       res.status(statusCode).json({
         success: false,
-        message: error.message || 'Failed to update playlist',
-        error: error.message
+        message: publicMessage(error, 'Failed to update playlist'),
+        error: publicMessage(error)
       });
     }
   }
@@ -129,8 +130,8 @@ class PlaylistController {
       const statusCode = error.message.includes('not found') ? 404 : 500;
       res.status(statusCode).json({
         success: false,
-        message: error.message || 'Failed to delete playlist',
-        error: error.message
+        message: publicMessage(error, 'Failed to delete playlist'),
+        error: publicMessage(error)
       });
     }
   }
@@ -160,8 +161,8 @@ class PlaylistController {
       const statusCode = error.message.includes('not found') ? 404 : 500;
       res.status(statusCode).json({
         success: false,
-        message: error.message || 'Failed to add song to playlist',
-        error: error.message
+        message: publicMessage(error, 'Failed to add song to playlist'),
+        error: publicMessage(error)
       });
     }
   }
@@ -183,8 +184,8 @@ class PlaylistController {
       const statusCode = error.message.includes('not found') ? 404 : 500;
       res.status(statusCode).json({
         success: false,
-        message: error.message || 'Failed to remove song from playlist',
-        error: error.message
+        message: publicMessage(error, 'Failed to remove song from playlist'),
+        error: publicMessage(error)
       });
     }
   }

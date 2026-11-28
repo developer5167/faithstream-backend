@@ -4,6 +4,7 @@ const notificationService = require('./notification.service');
 
 const streamRepo = require('../repositories/stream.repo');
 const subRepo    = require('../repositories/subscription.repo');
+const { AppError } = require('../utils/errors');
 
 const MIN_WITHDRAWAL_AMOUNT = 100; // ₹100 minimum
 const PLATFORM_CUT = 0.30;
@@ -115,10 +116,10 @@ exports.saveBankDetails = async (artistUserId, data) => {
   const { payment_type } = data;
 
   if (payment_type === 'UPI' && !data.upi_id) {
-    throw new Error('UPI ID is required for UPI payment type');
+    throw new AppError('UPI ID is required for UPI payment type');
   }
   if (payment_type === 'BANK' && (!data.account_number || !data.ifsc_code || !data.account_name)) {
-    throw new Error('Account number, IFSC code, and account name are required for BANK payment type');
+    throw new AppError('Account number, IFSC code, and account name are required for BANK payment type');
   }
 
   return payoutRepo.saveBankDetails(artistUserId, data);
@@ -132,25 +133,25 @@ exports.getBankDetails = async (artistUserId) => {
 
 exports.requestWithdrawal = async (artistUserId, amount) => {
   if (amount < MIN_WITHDRAWAL_AMOUNT) {
-    throw new Error(`Minimum withdrawal amount is ₹${MIN_WITHDRAWAL_AMOUNT}`);
+    throw new AppError(`Minimum withdrawal amount is ₹${MIN_WITHDRAWAL_AMOUNT}`);
   }
 
   // Check bank details exist
   const bankDetails = await payoutRepo.getBankDetails(artistUserId);
   if (!bankDetails) {
-    throw new Error('Please add your bank / UPI details before requesting a withdrawal');
+    throw new AppError('Please add your bank / UPI details before requesting a withdrawal');
   }
 
   // Check wallet balance
   const wallet = await payoutRepo.getWallet(artistUserId);
   if (!wallet || wallet.balance < amount) {
-    throw new Error(`Insufficient wallet balance. Available: ₹${wallet ? wallet.balance : 0}`);
+    throw new AppError(`Insufficient wallet balance. Available: ₹${wallet ? wallet.balance : 0}`);
   }
 
   // Check no pending request
   const pending = await payoutRepo.getPayoutRequests({ artistUserId, status: 'PENDING' });
   if (pending.length > 0) {
-    throw new Error('You already have a pending withdrawal request. Please wait for it to be processed.');
+    throw new AppError('You already have a pending withdrawal request. Please wait for it to be processed.');
   }
 
   const request = await payoutRepo.createPayoutRequest(artistUserId, amount);
@@ -161,8 +162,8 @@ exports.requestWithdrawal = async (artistUserId, amount) => {
 
 exports.approvePayoutRequest = async (requestId, adminId) => {
   const request = await payoutRepo.getPayoutRequestById(requestId);
-  if (!request) throw new Error('Payout request not found');
-  if (request.status !== 'PENDING') throw new Error(`Request is already ${request.status}`);
+  if (!request) throw new AppError('Payout request not found');
+  if (request.status !== 'PENDING') throw new AppError(`Request is already ${request.status}`);
 
   // Mark as PROCESSING
   await payoutRepo.updatePayoutRequest(requestId, { status: 'PROCESSING', approved_by: adminId });

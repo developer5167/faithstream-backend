@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { AppError } = require('../utils/errors');
 
 exports.create = async (data) => {
   const res = await db.query(
@@ -147,7 +148,7 @@ exports.update = async (albumId, data) => {
   }
 
   if (fields.length === 0) {
-    throw new Error('No fields to update');
+    throw new AppError('No fields to update');
   }
 
   values.push(albumId);

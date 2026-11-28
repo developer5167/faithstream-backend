@@ -118,18 +118,14 @@ streamBatchWorker.start();
 
 /* -------------------- ERROR HANDLER -------------------- */
 
-const logger = require("./config/logger");
+const { sendError } = require("./utils/errors");
 
+// Anything thrown or rejected in a route ends up here (Express 5 forwards
+// rejected promises). Known errors keep their status and message; unknown
+// ones are logged with the stack and the client gets a generic 500.
 app.use((err, req, res, next) => {
-  logger.error(`Unhandled error on ${req.method} ${req.originalUrl}`, {
-    error: err.message,
-    stack: err.stack,
-    url: req.originalUrl,
-    method: req.method,
-    ip: req.ip,
-    userId: req.user?.id,
-  });
-  res.status(500).json({ error: "Internal server error" });
+  if (res.headersSent) return next(err);
+  sendError(res, err, req);
 });
 
 module.exports = app;

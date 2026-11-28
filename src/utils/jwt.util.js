@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
+const { AppError } = require('./errors');
 require('../config/env');
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -84,7 +85,7 @@ exports.signPurposeToken = (payload, purpose, expiresIn = '15m') => {
 exports.verifyPurposeToken = (token, purpose) => {
   const decoded = jwt.verify(token, JWT_SECRET);
   if (decoded.tokenType !== 'purpose' || decoded.purpose !== purpose) {
-    throw new Error('Invalid token purpose or type.');
+    throw new AppError('Invalid token purpose or type.');
   }
   return decoded;
 };

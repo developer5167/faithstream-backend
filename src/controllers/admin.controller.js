@@ -4,6 +4,7 @@ const artistRepo     = require('../repositories/artist.repo');
 const userRepo       = require('../repositories/user.repo');
 const payoutCtrl     = require('./payout.controller');
 const artistService  = require('../services/artist.service');
+const { sendError } = require('../utils/errors');
 
 exports.dashboard = async (req, res) => {
   res.json(await adminRepo.getStats());
@@ -56,7 +57,7 @@ exports.createArtistAccount = async (req, res) => {
 
     res.status(201).json(result);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 

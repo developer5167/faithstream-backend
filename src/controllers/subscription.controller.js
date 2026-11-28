@@ -1,4 +1,5 @@
 const subService = require('../services/subscription.service');
+const { sendError, publicMessage, statusOf } = require('../utils/errors');
 
 // ── User-facing ───────────────────────────────────────────────────────────────
 
@@ -8,7 +9,7 @@ exports.createOrder = async (req, res) => {
     const result = await subService.createOrder(req.user.id);
     res.json({ success: true, ...result });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    res.status(statusOf(err, 500)).json({ success: false, message: publicMessage(err) });
   }
 };
 
@@ -23,7 +24,7 @@ exports.verifyPayment = async (req, res) => {
     });
     res.json(result);
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    res.status(statusOf(err, 400)).json({ success: false, message: publicMessage(err) });
   }
 };
 
@@ -48,7 +49,7 @@ exports.webhook = async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     console.error('[Webhook Error]', err.message);
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 

@@ -1,4 +1,5 @@
 const s3Util = require('../utils/s3.util');
+const { AppError } = require('../utils/errors');
 
 /**
  * Generate presigned URL for file upload
@@ -19,7 +20,7 @@ exports.generatePresignedUrl = ({ fileName, contentType, uploadType, userId, res
     const allowedAudioTypes = ['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/flac'];
     const allowedAudioExts = ['mp3', 'wav', 'flac'];
     if (!allowedAudioTypes.includes(contentType) || !allowedAudioExts.includes(fileExtension)) {
-      throw new Error('Invalid file type. Only MP3, WAV, and FLAC audio files are allowed.');
+      throw new AppError('Invalid file type. Only MP3, WAV, and FLAC audio files are allowed.');
     }
   }
   
@@ -28,7 +29,7 @@ exports.generatePresignedUrl = ({ fileName, contentType, uploadType, userId, res
     const allowedImageTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/webp'];
     const allowedImageExts = ['jpeg', 'jpg', 'png', 'webp'];
     if (!allowedImageTypes.includes(contentType) || !allowedImageExts.includes(fileExtension)) {
-      throw new Error('Invalid file type. Only JPEG, PNG, and WebP images are allowed.');
+      throw new AppError('Invalid file type. Only JPEG, PNG, and WebP images are allowed.');
     }
   }
 
@@ -37,7 +38,7 @@ exports.generatePresignedUrl = ({ fileName, contentType, uploadType, userId, res
     const allowedVideoTypes = ['video/mp4', 'video/quicktime', 'video/x-msvideo'];
     const allowedVideoExts = ['mp4', 'mov', 'avi'];
     if (!allowedVideoTypes.includes(contentType) || !allowedVideoExts.includes(fileExtension)) {
-      throw new Error('Invalid file type. Only MP4, MOV, and AVI video files are allowed.');
+      throw new AppError('Invalid file type. Only MP4, MOV, and AVI video files are allowed.');
     }
   }
 

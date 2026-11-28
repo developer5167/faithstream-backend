@@ -1,6 +1,7 @@
 const uploadService = require('../services/upload.service');
 const albumRepo = require('../repositories/album.repo');
 const songRepo = require('../repositories/song.repo');
+const { publicMessage, statusOf } = require('../utils/errors');
 
 /**
  * Generate presigned URL for file upload
@@ -115,8 +116,8 @@ exports.getPresignedUrl = async (req, res) => {
     });
   } catch (error) {
     console.error('Error generating presigned URL:', error);
-    res.status(400).json({ 
-      error: error.message || 'Failed to generate presigned URL'
+    res.status(statusOf(error, 400)).json({ 
+      error: publicMessage(error, 'Failed to generate presigned URL')
     });
   }
 };

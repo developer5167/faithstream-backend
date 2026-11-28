@@ -1,9 +1,10 @@
 const followRepo = require('../repositories/follow.repo');
+const { AppError } = require('../utils/errors');
 
 class FollowService {
   async followArtist(followerId, artistId) {
     if (followerId === artistId) {
-      throw new Error('You cannot follow yourself');
+      throw new AppError('You cannot follow yourself');
     }
     return await followRepo.follow(followerId, artistId);
   }

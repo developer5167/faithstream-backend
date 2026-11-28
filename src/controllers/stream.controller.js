@@ -1,5 +1,6 @@
 const streamService = require('../services/stream.service');
 const redisClient = require('../config/redis');
+const { sendError, statusOf } = require('../utils/errors');
 
 exports.getStreamUrl = async (req, res) => {
   const url = await streamService.getStreamUrl(
@@ -29,7 +30,7 @@ exports.getHlsPlaylist = async (req, res) => {
     res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
     res.send(m3u8Content);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -78,7 +79,7 @@ exports.logStream = async (req, res) => {
     res.json({ ok: true });
   } catch (error) {
     console.error('Redis RPUSH stream error:', error);
-    res.status(500).json({ error: 'Internal Server Error' });
+    res.status(statusOf(error, 500)).json({ error: 'Internal Server Error' });
   }
 };
 
@@ -114,6 +115,6 @@ exports.checkPlayLimit = async (req, res) => {
      
      res.json({ canPlay: true });
   } catch (error) {
-     res.status(400).json({ error: error.message });
+     sendError(res, error);
   }
 };

@@ -1,11 +1,12 @@
 const duplicateDetectionService = require('../services/duplicate_detection.service');
+const { sendError } = require('../utils/errors');
 
 exports.getPotentialDuplicates = async (req, res) => {
     try {
         const duplicates = await duplicateDetectionService.getPotentialDuplicates();
         res.json(duplicates);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        sendError(res, error);
     }
 };
 
@@ -19,6 +20,6 @@ exports.mergeSongs = async (req, res) => {
         const result = await duplicateDetectionService.mergeSongs(master_id, duplicate_id, req.user.id);
         res.json(result);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        sendError(res, error);
     }
 };

@@ -11,7 +11,7 @@
     "restore:prod": "NODE_ENV=production node scripts/restore-from-s3.js",
     "migrate": "node scripts/migrate.js",
     "check-env": "node -e \"require('./src/config/env');const {warnings}=require('./src/config/validateEnv').validateEnv();warnings.forEach(w=>console.warn('WARNING: '+w));console.log('Environment OK')\"",
-    "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
+    "test": "node --test --test-concurrency=1 --test-force-exit \"test/**/*.test.js\"",
     "test:db": "sh scripts/test-db.sh"
   },
   "name": "faithstream-backend",

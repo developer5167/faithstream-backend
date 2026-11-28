@@ -3,6 +3,7 @@ const crypto = require('crypto');
 require('../config/env');
 const subRepo = require('../repositories/subscription.repo');
 const notificationService = require('./notification.service');
+const { AppError } = require('../utils/errors');
 
 const RAZORPAY_KEY_ID     = process.env.RAZORPAY_KEY_ID;
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;
@@ -35,7 +36,7 @@ exports.createOrder = async (userId) => {
     };
   } catch (err) {
     console.error('[Subscription] createOrder failed:', err.response?.data || err.message);
-    throw new Error('Failed to create payment order');
+    throw new AppError('Failed to create payment order');
   }
 };
 
@@ -52,7 +53,7 @@ exports.verifyPayment = async (userId, { razorpay_order_id, razorpay_payment_id,
   const sigValid = expected.length === razorpay_signature.length &&
     crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(razorpay_signature, 'hex'));
   if (!sigValid) {
-    throw new Error('Payment verification failed — invalid signature');
+    throw new AppError('Payment verification failed — invalid signature');
   }
 
   await subRepo.activateByPaymentId(userId, razorpay_payment_id, PREMIUM_AMOUNT / 100);
@@ -148,7 +149,7 @@ exports.handleWebhook = async (req) => {
   const sigValid = expected.length === signature.length &&
     crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(signature, 'hex'));
   if (!sigValid) {
-    throw new Error('Invalid webhook signature');
+    throw new AppError('Invalid webhook signature');
   }
 
   const event   = JSON.parse(body);

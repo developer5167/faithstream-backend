@@ -3,6 +3,7 @@ const nodemailer = require('nodemailer');
 const db = require('../config/db');
 const redisClient = require('../config/redis');
 const { randomInt } = require('crypto');
+const { AppError } = require('../utils/errors');
 
 
 const transporter = nodemailer.createTransport({
@@ -53,7 +54,7 @@ exports.verifyOTP = async (email, otp) => {
   const recordRes = await db.query(`SELECT * FROM advertiser_otps WHERE email = $1`, [email]);
   
   if (recordRes.rows.length === 0) {
-    throw new Error('No OTP found for this email. Please request a new one.');
+    throw new AppError('No OTP found for this email. Please request a new one.');
   }
 
   const record = recordRes.rows[0];
@@ -63,16 +64,16 @@ exports.verifyOTP = async (email, otp) => {
   }
 
   if (record.failed_attempts >= 5) {
-    throw new Error('Too many failed attempts. Please request a new OTP.');
+    throw new AppError('Too many failed attempts. Please request a new OTP.');
   }
 
   if (new Date(record.expires_at) < new Date()) {
-    throw new Error('OTP has expired. Please request a new one.');
+    throw new AppError('OTP has expired. Please request a new one.');
   }
 
   if (record.otp_code !== otp) {
     await db.query(`UPDATE advertiser_otps SET failed_attempts = failed_attempts + 1 WHERE email = $1`, [email]);
-    throw new Error('Invalid OTP');
+    throw new AppError('Invalid OTP');
   }
 
   // Mark as verified instead of deleting immediately so register() can check it later
@@ -211,7 +212,7 @@ exports.verifyGenericOTP = async (email, otp, purpose) => {
   const storedOtp = await redisClient.get(redisKey);
   
   if (!storedOtp) {
-    throw new Error('OTP has expired or does not exist. Please request a new one.');
+    throw new AppError('OTP has expired or does not exist. Please request a new one.');
   }
 
   // Check rate limits
@@ -219,11 +220,11 @@ exports.verifyGenericOTP = async (email, otp, purpose) => {
   if (attempts > 5) {
     // Lock them out of this specific OTP after 5 fails to prevent brute force
     await redisClient.del(redisKey);
-    throw new Error('Too many failed attempts. OTP invalidated. Please request a new one.');
+    throw new AppError('Too many failed attempts. OTP invalidated. Please request a new one.');
   }
 
   if (storedOtp !== otp) {
-    throw new Error('Invalid OTP code.');
+    throw new AppError('Invalid OTP code.');
   }
 
   // OTP verified successfully! Clean it up so it can't be reused.

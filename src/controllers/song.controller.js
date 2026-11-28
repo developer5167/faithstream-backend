@@ -1,4 +1,5 @@
 const songService = require('../services/song.service');
+const { sendError } = require('../utils/errors');
 
 exports.createSong = async (req, res) => {
   try {
@@ -12,7 +13,7 @@ exports.createSong = async (req, res) => {
     res.json(song);
   } catch (error) {
     console.error('Error creating song:', error);
-    res.status(400).json({ error: error.message });
+    sendError(res, error);
   }
 };
 
@@ -65,7 +66,7 @@ exports.updateSong = async (req, res) => {
     );
     res.json(song);
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    sendError(res, error);
   }
 };
 
@@ -74,6 +75,6 @@ exports.getSongById = async (req, res) => {
     const song = await songService.getSongDetails(req.params.id);
     res.json(song);
   } catch (error) {
-    res.status(404).json({ error: error.message });
+    sendError(res, error);
   }
 };

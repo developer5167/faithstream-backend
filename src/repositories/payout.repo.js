@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { AppError } = require('../utils/errors');
 
 // ─── Earnings (existing, extended) ───────────────────────────────────────────
 
@@ -116,7 +117,7 @@ exports.debitWallet = async (artistUserId, amount) => {
      RETURNING balance`,
     [artistUserId, amount]
   );
-  if (res.rowCount === 0) throw new Error('Insufficient wallet balance');
+  if (res.rowCount === 0) throw new AppError('Insufficient wallet balance');
   return res.rows[0];
 };
 

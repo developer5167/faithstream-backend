@@ -1,6 +1,7 @@
 const Razorpay = require('razorpay');
 const crypto = require('crypto');
 const db = require('../config/db');
+const { AppError } = require('../utils/errors');
 
 class PaymentService {
   constructor() {
@@ -35,23 +36,23 @@ class PaymentService {
    */
   async verifyAndRecordDeposit(advertiserId, paymentId, orderId, signature) {
     const secret = process.env.RAZORPAY_KEY_SECRET;
-    if (!secret) throw new Error('Razorpay is not configured');
+    if (!secret) throw new AppError('Razorpay is not configured');
 
     // 1. Signature proves the (order, payment) pair came from Razorpay checkout
     const expected = crypto.createHmac('sha256', secret).update(`${orderId}|${paymentId}`).digest('hex');
     const valid = typeof signature === 'string' && signature.length === expected.length &&
       crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
-    if (!valid) throw new Error('Invalid payment signature');
+    if (!valid) throw new AppError('Invalid payment signature');
 
     // 2. Ask Razorpay what was actually paid, and for whom
     const [order, payment] = await Promise.all([
       this.razorpay.orders.fetch(orderId),
       this.razorpay.payments.fetch(paymentId),
     ]);
-    if (order?.notes?.advertiser_id !== advertiserId) throw new Error('Order does not belong to this advertiser');
-    if (payment?.order_id !== orderId) throw new Error('Payment does not belong to this order');
-    if (payment.status !== 'captured') throw new Error(`Payment is not captured (status: ${payment.status})`);
-    if (payment.currency !== 'INR') throw new Error('Unexpected payment currency');
+    if (order?.notes?.advertiser_id !== advertiserId) throw new AppError('Order does not belong to this advertiser');
+    if (payment?.order_id !== orderId) throw new AppError('Payment does not belong to this order');
+    if (payment.status !== 'captured') throw new AppError(`Payment is not captured (status: ${payment.status})`);
+    if (payment.currency !== 'INR') throw new AppError('Unexpected payment currency');
 
     const amountInr = Number(payment.amount) / 100;
 

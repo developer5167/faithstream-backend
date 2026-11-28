@@ -1,4 +1,5 @@
 const repo = require('../repositories/songSuggestion.repo');
+const { sendError } = require('../utils/errors');
 
 exports.createSuggestion = async (req, res) => {
   try {
@@ -18,7 +19,7 @@ exports.createSuggestion = async (req, res) => {
     res.status(201).json(suggestion);
   } catch (error) {
     console.error('Create suggestion error:', error);
-    res.status(500).json({ error: error.message });
+    sendError(res, error);
   }
 };
 
@@ -28,7 +29,7 @@ exports.getSuggestions = async (req, res) => {
     res.json(suggestions);
   } catch (error) {
     console.error('Get suggestions error:', error);
-    res.status(500).json({ error: error.message });
+    sendError(res, error);
   }
 };
 
@@ -39,6 +40,6 @@ exports.deleteSuggestion = async (req, res) => {
     res.json({ message: 'Suggestion removed successfully' });
   } catch (error) {
     console.error('Delete suggestion error:', error);
-    res.status(500).json({ error: error.message });
+    sendError(res, error);
   }
 };

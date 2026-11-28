@@ -1,4 +1,5 @@
 const favoriteService = require('../services/favorite.service');
+const { publicMessage, statusOf } = require('../utils/errors');
 
 class FavoriteController {
   // GET /favorites - Get all user favorites
@@ -14,10 +15,10 @@ class FavoriteController {
       });
     } catch (error) {
       console.error('Error getting favorites:', error);
-      res.status(500).json({
+      res.status(statusOf(error, 500)).json({
         success: false,
         message: 'Failed to get favorites',
-        error: error.message
+        error: publicMessage(error)
       });
     }
   }
@@ -36,10 +37,10 @@ class FavoriteController {
       });
     } catch (error) {
       console.error('Error checking favorite:', error);
-      res.status(500).json({
+      res.status(statusOf(error, 500)).json({
         success: false,
         message: 'Failed to check favorite status',
-        error: error.message
+        error: publicMessage(error)
       });
     }
   }
@@ -65,10 +66,10 @@ class FavoriteController {
       });
     } catch (error) {
       console.error('Error adding favorite:', error);
-      res.status(500).json({
+      res.status(statusOf(error, 500)).json({
         success: false,
-        message: error.message || 'Failed to add favorite',
-        error: error.message
+        message: publicMessage(error, 'Failed to add favorite'),
+        error: publicMessage(error)
       });
     }
   }
@@ -87,10 +88,10 @@ class FavoriteController {
       });
     } catch (error) {
       console.error('Error removing favorite:', error);
-      res.status(500).json({
+      res.status(statusOf(error, 500)).json({
         success: false,
-        message: error.message || 'Failed to remove favorite',
-        error: error.message
+        message: publicMessage(error, 'Failed to remove favorite'),
+        error: publicMessage(error)
       });
     }
   }
@@ -109,10 +110,10 @@ class FavoriteController {
       });
     } catch (error) {
       console.error('Error getting favorite artists:', error);
-      res.status(500).json({
+      res.status(statusOf(error, 500)).json({
         success: false,
         message: 'Failed to get favorite artists',
-        error: error.message
+        error: publicMessage(error)
       });
     }
   }
@@ -126,7 +127,7 @@ class FavoriteController {
       res.json({ success: true, is_favorite: isFavorite });
     } catch (error) {
       console.error('Error checking favorite artist:', error);
-      res.status(500).json({ success: false, message: 'Failed to check favorite status', error: error.message });
+      res.status(statusOf(error, 500)).json({ success: false, message: 'Failed to check favorite status', error: publicMessage(error) });
     }
   }
 
@@ -139,7 +140,7 @@ class FavoriteController {
       res.status(201).json({ success: true, message: 'Artist added to favorites' });
     } catch (error) {
       console.error('Error adding favorite artist:', error);
-      res.status(500).json({ success: false, message: error.message || 'Failed to add favorite artist', error: error.message });
+      res.status(statusOf(error, 500)).json({ success: false, message: publicMessage(error, 'Failed to add favorite artist'), error: publicMessage(error) });
     }
   }
 
@@ -152,7 +153,7 @@ class FavoriteController {
       res.json({ success: true, message: 'Artist removed from favorites' });
     } catch (error) {
       console.error('Error removing favorite artist:', error);
-      res.status(500).json({ success: false, message: error.message || 'Failed to remove favorite artist', error: error.message });
+      res.status(statusOf(error, 500)).json({ success: false, message: publicMessage(error, 'Failed to remove favorite artist'), error: publicMessage(error) });
     }
   }
 
@@ -170,10 +171,10 @@ class FavoriteController {
       });
     } catch (error) {
       console.error('Error getting favorite albums:', error);
-      res.status(500).json({
+      res.status(statusOf(error, 500)).json({
         success: false,
         message: 'Failed to get favorite albums',
-        error: error.message
+        error: publicMessage(error)
       });
     }
   }
@@ -187,7 +188,7 @@ class FavoriteController {
       res.json({ success: true, is_favorite: isFavorite });
     } catch (error) {
       console.error('Error checking favorite album:', error);
-      res.status(500).json({ success: false, message: 'Failed to check favorite status', error: error.message });
+      res.status(statusOf(error, 500)).json({ success: false, message: 'Failed to check favorite status', error: publicMessage(error) });
     }
   }
 
@@ -200,7 +201,7 @@ class FavoriteController {
       res.status(201).json({ success: true, message: 'Album added to favorites' });
     } catch (error) {
       console.error('Error adding favorite album:', error);
-      res.status(500).json({ success: false, message: error.message || 'Failed to add favorite album', error: error.message });
+      res.status(statusOf(error, 500)).json({ success: false, message: publicMessage(error, 'Failed to add favorite album'), error: publicMessage(error) });
     }
   }
 
@@ -213,7 +214,7 @@ class FavoriteController {
       res.json({ success: true, message: 'Album removed from favorites' });
     } catch (error) {
       console.error('Error removing favorite album:', error);
-      res.status(500).json({ success: false, message: error.message || 'Failed to remove favorite album', error: error.message });
+      res.status(statusOf(error, 500)).json({ success: false, message: publicMessage(error, 'Failed to remove favorite album'), error: publicMessage(error) });
     }
   }
 }

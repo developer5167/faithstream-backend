@@ -1,5 +1,6 @@
 const paymentService = require('../services/payment.service');
 const db = require('../config/db');
+const { statusOf } = require('../utils/errors');
 
 exports.createOrder = async (req, res) => {
   try {
@@ -12,7 +13,7 @@ exports.createOrder = async (req, res) => {
     res.json({ order });
   } catch (error) {
     console.error('Error creating deposit order:', error);
-    res.status(500).json({ error: 'Failed to create deposit order' });
+    res.status(statusOf(error, 500)).json({ error: 'Failed to create deposit order' });
   }
 };
 
@@ -35,7 +36,7 @@ exports.verifyDeposit = async (req, res) => {
     res.json({ success: true, newBalance: result.wallet_balance });
   } catch (error) {
     console.error('Payment verification failed:', error);
-    res.status(400).json({ error: 'Payment verification failed' });
+    res.status(statusOf(error, 400)).json({ error: 'Payment verification failed' });
   }
 };
 
@@ -53,6 +54,6 @@ exports.getWalletDetails = async (req, res) => {
     });
   } catch (error) {
     console.error('Error fetching wallet:', error);
-    res.status(500).json({ error: 'Failed to fetch wallet details' });
+    res.status(statusOf(error, 500)).json({ error: 'Failed to fetch wallet details' });
   }
 };

@@ -1,11 +1,12 @@
 const adService = require('../services/ad.service');
+const { sendError } = require('../utils/errors');
 
 exports.createAd = async (req, res) => {
   try {
     const ad = await adService.createAd(req.user.id, req.body);
     res.status(201).json(ad);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -14,7 +15,7 @@ exports.getMyAds = async (req, res) => {
     const ads = await adService.getMyAds(req.user.id);
     res.json(ads);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -23,7 +24,7 @@ exports.getAdDetails = async (req, res) => {
     const details = await adService.getAdDetails(req.params.id, req.user.id);
     res.json(details);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -32,7 +33,7 @@ exports.pauseAd = async (req, res) => {
     const ad = await adService.updateAdState(req.params.id, req.user.id, 'PAUSED');
     res.json(ad);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -41,7 +42,7 @@ exports.resumeAd = async (req, res) => {
     const ad = await adService.updateAdState(req.params.id, req.user.id, 'APPROVED'); // Assuming an ad must have been approved to resume.
     res.json(ad);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -50,7 +51,7 @@ exports.deleteAd = async (req, res) => {
     await adService.deleteAdByUser(req.params.id, req.user.id);
     res.json({ success: true, message: 'Ad deleted' });
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -59,7 +60,7 @@ exports.getDashboardStats = async (req, res) => {
     const stats = await adService.getDashboardStats(req.user.id);
     res.json(stats);
   } catch (err) {
-      res.status(400).json({ error: err.message });
+      sendError(res, err);
   }
 };
 
@@ -69,7 +70,7 @@ exports.getNextAd = async (req, res) => {
     const ad = await adService.getNextAd(type);
     res.json(ad || null);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -80,7 +81,7 @@ exports.trackAdEvent = async (req, res) => {
     await adService.trackAdEvent(adId, userId, type);
     res.json({ success: true });
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -90,7 +91,7 @@ exports.getPendingAds = async (req, res) => {
     const ads = await adService.getPendingAds();
     res.json(ads);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -100,6 +101,6 @@ exports.reviewAd = async (req, res) => {
     const ad = await adService.reviewAd(req.params.id, status);
     res.json(ad);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };

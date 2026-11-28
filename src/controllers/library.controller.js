@@ -1,5 +1,6 @@
 const favoriteService = require('../services/favorite.service');
 const playlistService = require('../services/playlist.service');
+const { publicMessage, statusOf } = require('../utils/errors');
 
 class LibraryController {
   async getLibraryBootstrap(req, res) {
@@ -24,10 +25,10 @@ class LibraryController {
       });
     } catch (error) {
       console.error('Error in Library Bootstrap:', error);
-      res.status(500).json({
+      res.status(statusOf(error, 500)).json({
         success: false,
         message: 'Failed to retrieve library bootstrap data',
-        error: error.message
+        error: publicMessage(error)
       });
     }
   }

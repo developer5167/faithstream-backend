@@ -1,6 +1,7 @@
 const songRepo = require('../repositories/song.repo');
 const notificationService = require('./notification.service');
 const adminLog = require('../repositories/adminAction.repo');
+const { AppError } = require('../utils/errors');
 
 /**
  * Service to handle identification and merging of duplicate songs.
@@ -19,7 +20,7 @@ exports.mergeSongs = async (masterId, duplicateId, adminId) => {
     const duplicateSong = await songRepo.getSongById(duplicateId);
 
     if (!masterSong || !duplicateSong) {
-        throw new Error('One or both songs not found');
+        throw new AppError('One or both songs not found');
     }
 
     // Perform the merge in DB

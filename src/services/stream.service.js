@@ -4,6 +4,7 @@ const recentlyPlayedRepo = require('../repositories/recentlyPlayed.repo');
 const s3Util = require('../utils/s3.util');
 const redisClient = require('../config/redis');
 const jwt = require('jsonwebtoken');
+const { AppError } = require('../utils/errors');
 
 const DEDUP_WINDOW_MS = 5000; // 5 seconds
 
@@ -11,7 +12,7 @@ exports.getStreamUrl = async (songId, userId) => {
   const song = await songRepo.findApprovedById(songId);
 
   if (!song) {
-    throw new Error('Song not available');
+    throw new AppError('Song not available');
   }
 
   // Check subscription and enforce daily free limit
@@ -24,7 +25,7 @@ exports.getStreamUrl = async (songId, userId) => {
      
      let currentPlays = await redisClient.get(cacheKey);
      if (currentPlays && parseInt(currentPlays, 10) >= 2) {
-       throw new Error('DAILY_LIMIT_REACHED');
+       throw new AppError('DAILY_LIMIT_REACHED');
      }
   }
 
@@ -35,7 +36,7 @@ exports.getStreamUrl = async (songId, userId) => {
   }
 
   let targetKey = song.audio_processed_url || song.audio_original_url;
-  if (!targetKey) throw new Error('Song audio not found');
+  if (!targetKey) throw new AppError('Song audio not found');
   
   // Extract key if it's a full URL
   const bucketUrlBase = `https://${process.env.AWS_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/`;
@@ -50,7 +51,7 @@ exports.getStreamUrl = async (songId, userId) => {
 
 exports.getHlsPlaylist = async (songId, userId) => {
   const song = await songRepo.findApprovedById(songId);
-  if (!song || !song.audio_processed_url) throw new Error('Song unavailable');
+  if (!song || !song.audio_processed_url) throw new AppError('Song unavailable');
 
   const m3u8Raw = await s3Util.getObjectAsString(song.audio_processed_url);
   

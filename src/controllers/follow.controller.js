@@ -1,4 +1,5 @@
 const followService = require('../services/follow.service');
+const { sendError } = require('../utils/errors');
 
 exports.followArtist = async (req, res) => {
   try {
@@ -7,7 +8,7 @@ exports.followArtist = async (req, res) => {
     await followService.followArtist(followerId, artistId);
     res.json({ message: 'Followed successfully' });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    sendError(res, error);
   }
 };
 
@@ -18,7 +19,7 @@ exports.unfollowArtist = async (req, res) => {
     await followService.unfollowArtist(followerId, artistId);
     res.json({ message: 'Unfollowed successfully' });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    sendError(res, error);
   }
 };
 
@@ -29,7 +30,7 @@ exports.checkFollowing = async (req, res) => {
     const isFollowing = await followService.isFollowing(followerId, artistId);
     res.json({ isFollowing });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    sendError(res, error);
   }
 };
 
@@ -39,6 +40,6 @@ exports.getTopArtists = async (req, res) => {
     const topArtists = await followService.getTopArtists(limit);
     res.json(topArtists);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    sendError(res, error);
   }
 };

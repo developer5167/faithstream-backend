@@ -1,5 +1,6 @@
 const { log } = require('../repositories/adminAction.repo');
 const artistService = require('../services/artist.service');
+const { sendError } = require('../utils/errors');
 
 exports.requestArtist = async (req, res) => {
   await artistService.requestArtist(req.user.id, req.body);
@@ -69,6 +70,6 @@ exports.getArtistProfile = async (req, res) => {
     const artist = await artistService.getVerifiedArtistById(req.params.id);
     res.json(artist);
   } catch (error) {
-    res.status(404).json({ error: error.message });
+    sendError(res, error);
   }
 };

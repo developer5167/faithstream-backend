@@ -1,5 +1,6 @@
 const complaintService = require('../services/complaint.service');
 const db = require('../config/db');
+const { statusOf } = require('../utils/errors');
 
 exports.createComplaint = async (req, res) => {
   try {
@@ -16,7 +17,7 @@ exports.createComplaint = async (req, res) => {
     res.json({ message: 'Complaint submitted' });
   } catch (err) {
     console.error('Error creating complaint:', err);
-    res.status(500).json({ error: 'Failed to submit complaint' });
+    res.status(statusOf(err, 500)).json({ error: 'Failed to submit complaint' });
   }
 };
 
@@ -26,7 +27,7 @@ exports.getMyComplaints = async (req, res) => {
     res.json(complaints);
   } catch (err) {
     console.error('Error fetching complaints:', err);
-    res.status(500).json({ error: 'Failed to fetch complaints' });
+    res.status(statusOf(err, 500)).json({ error: 'Failed to fetch complaints' });
   }
 };
 
@@ -36,7 +37,7 @@ exports.getComplaints = async (req, res) => {
     res.json(complaints);
   } catch (err) {
     console.error('Error fetching complaints:', err);
-    res.status(500).json({ error: 'Failed to fetch complaints' });
+    res.status(statusOf(err, 500)).json({ error: 'Failed to fetch complaints' });
   }
 };
 
@@ -51,7 +52,7 @@ exports.resolveComplaint = async (req, res) => {
     res.json({ message: 'Complaint resolved' });
   } catch (err) {
     console.error('Error resolving complaint:', err);
-    res.status(500).json({ error: 'Failed to resolve complaint' });
+    res.status(statusOf(err, 500)).json({ error: 'Failed to resolve complaint' });
   }
 };
 
@@ -82,7 +83,7 @@ exports.searchSongs = async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('Error searching songs:', err);
-    res.status(500).json({ error: 'Failed to search songs' });
+    res.status(statusOf(err, 500)).json({ error: 'Failed to search songs' });
   }
 };
 
@@ -97,6 +98,6 @@ exports.linkContent = async (req, res) => {
     res.json({ message: 'Content linked to complaint' });
   } catch (err) {
     console.error('Error linking content:', err);
-    res.status(500).json({ error: 'Failed to link content' });
+    res.status(statusOf(err, 500)).json({ error: 'Failed to link content' });
   }
 };

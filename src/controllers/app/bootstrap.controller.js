@@ -2,6 +2,7 @@ const pool = require('../../config/db');
 const homeService = require('../../services/home.service');
 const adService = require('../../services/ad.service');
 const appConfigRepo = require('../../repositories/appConfig.repo');
+const { statusOf } = require('../../utils/errors');
 
 exports.bootstrap = async (req, res) => {
     try {
@@ -97,7 +98,7 @@ exports.bootstrap = async (req, res) => {
 
     } catch (error) {
         console.error('Bootstrap Error:', error);
-        res.status(500).json({
+        res.status(statusOf(error, 500)).json({
             success: false,
             message: 'Failed to bootstrap application state'
         });

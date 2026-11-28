@@ -4,29 +4,30 @@ const adminLog = require('../repositories/adminAction.repo');
 const userRepo = require('../repositories/user.repo');
 const notificationService = require('./notification.service');
 const redisClient = require('../config/redis');
+const { AppError } = require('../utils/errors');
 
 
 exports.createSong = async (artistId, data) => {
   // Verify the artist is approved
   const artist = await userRepo.findById(artistId);
   if (!artist) {
-    throw new Error('Artist not found');
+    throw new AppError('Artist not found');
   }
   if (artist.artist_status !== 'APPROVED') {
-    throw new Error('Can only create songs for approved artists');
+    throw new AppError('Can only create songs for approved artists');
   }
   
   // If adding to an album, validate album exists and is in DRAFT status
   if (data.album_id) {
     const album = await albumRepo.findById(data.album_id);
     if (!album) {
-      throw new Error('Album not found');
+      throw new AppError('Album not found');
     }
     if (album.artist_user_id !== artistId) {
-      throw new Error('You can only add songs to your own albums');
+      throw new AppError('You can only add songs to your own albums');
     }
     if (album.status !== 'DRAFT') {
-      throw new Error('Cannot add songs to an album that has already been submitted or approved');
+      throw new AppError('Cannot add songs to an album that has already been submitted or approved');
     }
   }
 
@@ -159,10 +160,10 @@ exports.createSongOnBehalfOfArtist = async (artistId, adminId, data) => {
   if (data.album_id) {
     const album = await albumRepo.findById(data.album_id);
     if (!album) {
-      throw new Error('Album not found');
+      throw new AppError('Album not found');
     }
     if (album.artist_user_id !== artistId) {
-      throw new Error('Album does not belong to the specified artist');
+      throw new AppError('Album does not belong to the specified artist');
     }
   }
 
@@ -207,30 +208,30 @@ exports.updateSong = async (songId, artistId, isAdmin, data) => {
   // Get the song first
   const song = await songRepo.getSongById(songId);
   if (!song) {
-    throw new Error('Song not found');
+    throw new AppError('Song not found');
   }
 
   // Check authorization - artist can only update their own songs, admin can update any
   if (!isAdmin && song.artist_user_id !== artistId) {
-    throw new Error('You can only update your own songs');
+    throw new AppError('You can only update your own songs');
   }
 
   // Only allow updates if song is in DRAFT status, unless admin
   if (!isAdmin && song.status !== 'DRAFT') {
-    throw new Error('Cannot update songs that have been submitted or approved');
+    throw new AppError('Cannot update songs that have been submitted or approved');
   }
 
   // If updating album_id, validate the album
   if (data.album_id !== undefined && data.album_id !== null) {
     const album = await albumRepo.findById(data.album_id);
     if (!album) {
-      throw new Error('Album not found');
+      throw new AppError('Album not found');
     }
     if (album.artist_user_id !== song.artist_user_id) {
-      throw new Error('Album does not belong to the song artist');
+      throw new AppError('Album does not belong to the song artist');
     }
     if (!isAdmin && album.status !== 'DRAFT') {
-      throw new Error('Cannot add songs to an album that has already been submitted or approved');
+      throw new AppError('Cannot add songs to an album that has already been submitted or approved');
     }
     data.album_id = album.id;
   }
@@ -250,7 +251,7 @@ exports.updateSong = async (songId, artistId, isAdmin, data) => {
 exports.getSongDetails = async (songId) => {
   const song = await songRepo.findFullDetailsById(songId);
   if (!song) {
-    throw new Error('Song not found');
+    throw new AppError('Song not found');
   }
   return song;
 };

@@ -1,11 +1,12 @@
 const advertiserAuthService = require('../services/advertiser_auth.service');
+const { sendError } = require('../utils/errors');
 
 exports.initiateSignup = async (req, res) => {
   try {
     const result = await advertiserAuthService.initiateSignup(req.body.email);
     res.json(result);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -15,7 +16,7 @@ exports.verifyOTP = async (req, res) => {
     const result = await advertiserAuthService.verifyEmail(email, otp);
     res.json(result);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -31,7 +32,7 @@ exports.register = async (req, res) => {
     });
     res.json({ advertiser: result.advertiser });
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -48,7 +49,7 @@ exports.login = async (req, res) => {
     // Send advertiser data only — no token in JSON body
     res.json({ advertiser: result.advertiser });
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -57,7 +58,7 @@ exports.me = async (req, res) => {
     const result = await advertiserAuthService.me(req.user.id);
     res.json(result);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -66,7 +67,7 @@ exports.sendPasswordResetOtp = async (req, res) => {
     const result = await advertiserAuthService.sendPasswordResetOtp(req.body.email);
     res.json(result);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -76,7 +77,7 @@ exports.verifyPasswordResetOtp = async (req, res) => {
     const result = await advertiserAuthService.verifyPasswordResetOtp(email, otp);
     res.json(result);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -86,7 +87,7 @@ exports.resetPassword = async (req, res) => {
     const result = await advertiserAuthService.resetPassword(reset_token, new_password);
     res.json(result);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };
 
@@ -101,6 +102,6 @@ exports.logout = async (req, res) => {
     res.clearCookie('advertiser_token', { httpOnly: true, sameSite: 'none', secure: process.env.NODE_ENV === 'production' });
     res.json({ message: 'Logged out successfully' });
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    sendError(res, err);
   }
 };

@@ -1,10 +1,11 @@
 const userRepo = require('../repositories/user.repo');
+const { AppError } = require('../utils/errors');
 
 class UserService {
   async getUserProfile(userId) {
     const user = await userRepo.findById(userId);
     if (!user) {
-      throw new Error('User not found');
+      throw new AppError('User not found');
     }
 
     // Remove sensitive data
@@ -24,7 +25,7 @@ class UserService {
     });
 
     if (!user) {
-      throw new Error('Failed to update profile');
+      throw new AppError('Failed to update profile');
     }
 
     // Remove sensitive data
@@ -42,11 +43,9 @@ class UserService {
     
     // SAFEGUARD: Prevent Artists from Deleting Automatically
     const userRes = await db.query('SELECT artist_status FROM users WHERE id = $1', [userId]);
-    if (userRes.rows.length === 0) throw new Error('User not found');
+    if (userRes.rows.length === 0) throw new AppError('User not found');
     if (userRes.rows[0].artist_status === 'APPROVED') {
-      const error = new Error('Artists cannot delete accounts automatically. Please contact support to settle your pending royalties and manage your catalog.');
-      error.statusCode = 403; // Forbidden
-      throw error;
+      throw new AppError('Artists cannot delete accounts automatically. Please contact support to settle your pending royalties and manage your catalog.', 403);
     }
 
     const anonymizedSuffix = crypto.randomBytes(4).toString('hex');

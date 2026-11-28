@@ -1,4 +1,5 @@
 const adRepo = require('../repositories/ad.repo');
+const { AppError } = require('../utils/errors');
 
 exports.createAd = async (userId, data) => {
   const newAd = await adRepo.create({
@@ -17,7 +18,7 @@ exports.getMyAds = async (userId) => {
 exports.getAdDetails = async (adId, userId) => {
   // Returns ad metadata along with analytics
   const details = await adRepo.findByIdAndUser(adId, userId);
-  if (!details) throw new Error('Ad not found');
+  if (!details) throw new AppError('Ad not found');
   
   const analytics = await adRepo.getAdAnalyticsByDate(adId);
   return { ...details, analytics };
@@ -25,13 +26,13 @@ exports.getAdDetails = async (adId, userId) => {
 
 exports.updateAdState = async (adId, userId, newState) => {
   if (!['PAUSED', 'APPROVED'].includes(newState)) {
-    throw new Error('Invalid state transition');
+    throw new AppError('Invalid state transition');
   }
   const ad = await adRepo.findByIdAndUser(adId, userId);
-  if (!ad) throw new Error('Ad not found');
+  if (!ad) throw new AppError('Ad not found');
   
   if (newState === 'APPROVED' && ad.status === 'REJECTED') {
-      throw new Error('Cannot resume a rejected ad');
+      throw new AppError('Cannot resume a rejected ad');
   }
 
   return await adRepo.updateStatus(adId, newState);
@@ -39,7 +40,7 @@ exports.updateAdState = async (adId, userId, newState) => {
 
 exports.deleteAdByUser = async (adId, userId) => {
   const ad = await adRepo.findByIdAndUser(adId, userId);
-  if (!ad) throw new Error('Ad not found');
+  if (!ad) throw new AppError('Ad not found');
   return await adRepo.updateStatus(adId, 'DELETED');
 };
 
@@ -57,7 +58,7 @@ exports.trackAdEvent = async (adId, userId, eventType) => {
 
 exports.reviewAd = async (adId, status) => {
   if (!['APPROVED', 'REJECTED'].includes(status)) {
-    throw new Error('Invalid status');
+    throw new AppError('Invalid status');
   }
   return await adRepo.updateStatus(adId, status);
 };

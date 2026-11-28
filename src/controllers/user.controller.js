@@ -1,4 +1,5 @@
 const userService = require('../services/user.service');
+const { publicMessage, statusOf } = require('../utils/errors');
 
 class UserController {
   async getProfile(req, res) {
@@ -13,10 +14,10 @@ class UserController {
       });
     } catch (error) {
       console.error('Error getting profile:', error);
-      res.status(500).json({
+      res.status(statusOf(error, 500)).json({
         success: false,
         message: 'Failed to get profile',
-        error: error.message
+        error: publicMessage(error)
       });
     }
   }
@@ -40,10 +41,10 @@ class UserController {
       });
     } catch (error) {
       console.error('Error updating profile:', error);
-      res.status(500).json({
+      res.status(statusOf(error, 500)).json({
         success: false,
         message: 'Failed to update profile',
-        error: error.message
+        error: publicMessage(error)
       });
     }
   }
@@ -58,10 +59,10 @@ class UserController {
       });
     } catch (error) {
       console.error('Error deleting account:', error);
-      res.status(500).json({
+      res.status(statusOf(error, 500)).json({
         success: false,
         message: 'Failed to delete account',
-        error: error.message,
+        error: publicMessage(error),
       });
     }
   }

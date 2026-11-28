@@ -1,4 +1,5 @@
 const albumService = require('../services/album.service');
+const { sendError, publicMessage } = require('../utils/errors');
 
 exports.createAlbum = async (req, res) => {
   try {
@@ -11,7 +12,7 @@ exports.createAlbum = async (req, res) => {
     const album = await albumService.createAlbum(artistId, req.body);
     res.json(album);
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    sendError(res, error);
   }
 };
 
@@ -24,7 +25,7 @@ exports.submitAlbum = async (req, res) => {
     await albumService.submitAlbum(req.body.album_id, req.user.id);
     res.json({ message: 'Album submitted for review' });
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    sendError(res, error);
   }
 };
 
@@ -37,7 +38,7 @@ exports.getAlbumTracks = async (req, res) => {
     const result = await albumService.getAlbumTracks(req.params.albumId);
     res.json(result);
   } catch (error) {
-    res.status(error.message === 'Album not found' ? 404 : 400).json({ error: error.message });
+    res.status(error.message === 'Album not found' ? 404 : 400).json({ error: publicMessage(error) });
   }
 };
 exports.getAlbumTracksForUser = async (req, res) => {
@@ -45,7 +46,7 @@ exports.getAlbumTracksForUser = async (req, res) => {
     const result = await albumService.getAlbumTracksForUser(req.params.albumId);
     res.json(result);
   } catch (error) {
-    res.status(error.message === 'Album not found' ? 404 : 400).json({ error: error.message });
+    res.status(error.message === 'Album not found' ? 404 : 400).json({ error: publicMessage(error) });
   }
 };
 
@@ -68,7 +69,7 @@ exports.createAlbumOnBehalfOfArtist = async (req, res) => {
     );
     res.json(album);
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    sendError(res, error);
   }
 };
 
@@ -77,7 +78,7 @@ exports.submitAlbumOnBehalfOfArtist = async (req, res) => {
     await albumService.submitAlbum(req.body.album_id, req.body.artist_user_id);
     res.json({ message: 'Album submitted for review' });
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    sendError(res, error);
   }
 };
 
@@ -90,7 +91,7 @@ exports.updateAlbum = async (req, res) => {
     );
     res.json(album);
   } catch (error) {
-    res.status(error.message === 'Album not found' ? 404 : 400).json({ error: error.message });
+    res.status(error.message === 'Album not found' ? 404 : 400).json({ error: publicMessage(error) });
   }
 };
 
@@ -102,7 +103,7 @@ exports.updateAlbumByAdmin = async (req, res) => {
     );
     res.json(album);
   } catch (error) {
-    res.status(error.message === 'Album not found' ? 404 : 400).json({ error: error.message });
+    res.status(error.message === 'Album not found' ? 404 : 400).json({ error: publicMessage(error) });
   }
 };
 
@@ -111,6 +112,6 @@ exports.getAlbumDetails = async (req, res) => {
     const album = await albumService.getAlbumDetails(req.params.id);
     res.json(album);
   } catch (error) {
-    res.status(404).json({ error: error.message });
+    sendError(res, error);
   }
 };

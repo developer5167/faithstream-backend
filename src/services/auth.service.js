@@ -4,6 +4,7 @@ const bcrypt = require('../utils/password.util');
 const jwt = require('../utils/jwt.util');
 const redisClient = require('../config/redis');
 const otpService = require('./otp.service');
+const { AppError } = require('../utils/errors');
 
 // ==========================================
 // REGISTRATION FLOW
@@ -11,7 +12,7 @@ const otpService = require('./otp.service');
 
 exports.sendRegistrationOtp = async (email) => {
   const existingUser = await userRepo.findByEmail(email);
-  if (existingUser) throw new Error('An account with this email already exists.');
+  if (existingUser) throw new AppError('An account with this email already exists.');
 
   await otpService.generateAndSendGenericOTP(
     email,
@@ -32,10 +33,10 @@ exports.register = async ({ name, email, password, verified_email_token }) => {
   try {
     const decoded = jwt.verify(verified_email_token);
     if (decoded.purpose !== 'registration_verification' || decoded.email !== email) {
-      throw new Error('Invalid or mismatched email verification token');
+      throw new AppError('Invalid or mismatched email verification token');
     }
   } catch (err) {
-    throw new Error('Email verification expired or invalid. Please verify again.');
+    throw new AppError('Email verification expired or invalid. Please verify again.');
   }
 
   const hash = await bcrypt.hash(password);
@@ -64,11 +65,11 @@ exports.register = async ({ name, email, password, verified_email_token }) => {
 
 exports.login = async ({ email, password }) => {
   const user = await userRepo.findByEmail(email);
-  if (!user) throw new Error('Invalid credentials');
-  if (user.is_blocked) throw new Error('Account blocked due to severe policy violations.');
+  if (!user) throw new AppError('Invalid credentials');
+  if (user.is_blocked) throw new AppError('Account blocked due to severe policy violations.');
 
   const ok = await bcrypt.compare(password, user.password_hash);
-  if (!ok) throw new Error('Invalid credentials');
+  if (!ok) throw new AppError('Invalid credentials');
 
   const sessionId = jwt.generateSessionId();
   const token = jwt.sign(user, sessionId);
@@ -101,7 +102,7 @@ exports.sendPasswordResetOtp = async (email) => {
     // Silently succeed to prevent email enumeration, or throw error if preferred.
     // For a consumer app, UX often prefers an explicit error "No account found", 
     // but security prefers silence. We will throw for better UX.
-    throw new Error('No account found with that email address.');
+    throw new AppError('No account found with that email address.');
   }
 
   await otpService.generateAndSendGenericOTP(
@@ -123,14 +124,14 @@ exports.resetPassword = async (resetToken, newPassword) => {
   try {
     decoded = jwt.verify(resetToken);
     if (decoded.purpose !== 'password_reset' || !decoded.email) {
-      throw new Error();
+      throw new AppError();
     }
   } catch (err) {
-    throw new Error('Reset token is invalid or expired. Please request a new one.');
+    throw new AppError('Reset token is invalid or expired. Please request a new one.');
   }
 
   const user = await userRepo.findByEmail(decoded.email);
-  if (!user) throw new Error('User not found.');
+  if (!user) throw new AppError('User not found.');
 
   const hash = await bcrypt.hash(newPassword);
   // We need an update password method in userRepo (will verify or add next)
@@ -183,19 +184,19 @@ exports.refresh = async (refreshToken) => {
   try {
     const decoded = jwt.verify(refreshToken);
     if (decoded.tokenType !== 'refresh') {
-      throw new Error('Invalid token type');
+      throw new AppError('Invalid token type');
     }
 
     // Check if entire session was revoked (e.g. exceeded device limits or logged out)
     const isRevoked = await redisClient.get(`bl_session:${decoded.sessionId}`);
     if (isRevoked) {
-      throw new Error('Session has been revoked');
+      throw new AppError('Session has been revoked');
     }
 
     // Fetch user details for the new access token
     const user = await userRepo.findById(decoded.id);
     if (!user || user.is_blocked) {
-      throw new Error('User inactive or blocked');
+      throw new AppError('User inactive or blocked');
     }
 
     // Issue brand new short-lived access token, but KEEP the same sessionId!
@@ -213,13 +214,13 @@ exports.refresh = async (refreshToken) => {
 
     return { token: newToken, refreshToken: newRefreshToken };
   } catch (err) {
-    throw new Error('Invalid or expired refresh token');
+    throw new AppError('Invalid or expired refresh token');
   }
 };
 
 exports.me = async (userId) => {
   const user = await userRepo.findById(userId);
-  if (!user) throw new Error('User not found');
+  if (!user) throw new AppError('User not found');
 
   const subscriptionActive = await subscriptionRepo.hasActiveSubscription(userId);
 

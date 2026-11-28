@@ -2,6 +2,7 @@ const favoriteRepo = require('../repositories/favorite.repo');
 const songRepo = require('../repositories/song.repo');
 const artistRepo = require('../repositories/artist.repo');
 const albumRepo = require('../repositories/album.repo');
+const { AppError } = require('../utils/errors');
 
 class FavoriteService {
   async getUserFavorites(userId) {
@@ -16,7 +17,7 @@ class FavoriteService {
     // Verify song exists
     const song = await songRepo.getSongById(songId);
     if (!song) {
-      throw new Error('Song not found');
+      throw new AppError('Song not found');
     }
 
     const result = await favoriteRepo.addFavorite(userId, songId);
@@ -26,7 +27,7 @@ class FavoriteService {
   async removeFavorite(userId, songId) {
     const result = await favoriteRepo.removeFavorite(userId, songId);
     if (!result) {
-      throw new Error('Favorite not found');
+      throw new AppError('Favorite not found');
     }
     return result;
   }
@@ -45,7 +46,7 @@ class FavoriteService {
     // Verify artist exists
     const artist = await artistRepo.getVerifiedArtistById(artistId);
     if (!artist) {
-      throw new Error('Artist not found');
+      throw new AppError('Artist not found');
     }
     return await favoriteRepo.addFavoriteArtist(userId, artistId);
   }
@@ -68,7 +69,7 @@ class FavoriteService {
     // Verify album exists
     const album = await albumRepo.findById(albumId);
     if (!album) {
-      throw new Error('Album not found');
+      throw new AppError('Album not found');
     }
     return await favoriteRepo.addFavoriteAlbum(userId, albumId);
   }
