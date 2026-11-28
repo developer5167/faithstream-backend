@@ -1,4 +1,20 @@
 const db = require('../config/db');
+const fieldCrypto = require('../utils/fieldCrypto');
+
+// Bank account, UPI and PAN are encrypted at rest. Lists for admins get
+// masked values; only the payout itself (getPayoutRequestById) and the
+// artist's own view (getBankDetails / saveBankDetails) decrypt.
+const SECRET_FIELDS = ['upi_id', 'account_number', 'pan_number'];
+const maskRow = (row) => {
+  if (!row) return row;
+  for (const f of SECRET_FIELDS) if (f in row) row[f] = fieldCrypto.mask(row[f]);
+  return row;
+};
+const decryptRow = (row) => {
+  if (!row) return row;
+  for (const f of SECRET_FIELDS) if (f in row) row[f] = fieldCrypto.decrypt(row[f]);
+  return row;
+};
 const { AppError } = require('../utils/errors');
 
 // ─── Earnings (existing, extended) ───────────────────────────────────────────
@@ -64,7 +80,7 @@ exports.getAll = async () => {
      LEFT JOIN artist_bank_details abd ON abd.artist_user_id = ae.artist_user_id
      ORDER BY ae.created_at DESC`
   );
-  return res.rows;
+  return res.rows.map(maskRow);
 };
 
 exports.getByArtist = async (artistUserId) => {
@@ -138,7 +154,7 @@ exports.getAllWallets = async () => {
      LEFT JOIN artist_bank_details abd ON abd.artist_user_id = aw.artist_user_id
      ORDER BY aw.balance DESC`
   );
-  return res.rows;
+  return res.rows.map(maskRow);
 };
 
 // ─── Bank Details ─────────────────────────────────────────────────────────────
@@ -160,9 +176,9 @@ exports.saveBankDetails = async (artistUserId, data) => {
        is_verified    = FALSE,
        updated_at     = NOW()
      RETURNING *`,
-    [artistUserId, payment_type, upi_id, account_number, ifsc_code, account_name, pan_number]
+    [artistUserId, payment_type, fieldCrypto.encrypt(upi_id), fieldCrypto.encrypt(account_number), ifsc_code, account_name, fieldCrypto.encrypt(pan_number)]
   );
-  return res.rows[0];
+  return decryptRow(res.rows[0]);
 };
 
 exports.getBankDetails = async (artistUserId) => {
@@ -170,7 +186,7 @@ exports.getBankDetails = async (artistUserId) => {
     `SELECT * FROM artist_bank_details WHERE artist_user_id = $1`,
     [artistUserId]
   );
-  return res.rows[0] || null;
+  return decryptRow(res.rows[0] || null);
 };
 
 // ─── Payout Requests ──────────────────────────────────────────────────────────
@@ -218,7 +234,7 @@ exports.getPayoutRequests = async (filters = {}) => {
      ORDER BY apr.requested_at DESC`,
     params
   );
-  return res.rows;
+  return res.rows.map(maskRow);
 };
 
 exports.updatePayoutRequest = async (requestId, updates) => {
@@ -253,7 +269,7 @@ exports.getPayoutRequestById = async (requestId) => {
      WHERE apr.id = $1`,
     [requestId]
   );
-  return res.rows[0] || null;
+  return decryptRow(res.rows[0] || null);
 };
 
 // ─── Admin Dashboard ──────────────────────────────────────────────────────────

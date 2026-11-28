@@ -38,6 +38,16 @@ DB_SSL_CA=$(base64 -i prod-ca-2021.crt | tr -d '\n')  # or the file, base64
 Without it the server refuses to start in production. `DB_SSL=disable` is only
 for local/CI databases and is refused in production.
 
+### Bank details encryption (production)
+Bank account numbers, UPI ids and PAN are encrypted by the API before they
+reach the database. Set a 32-byte key once and keep it safe (losing it means
+the stored values can't be read):
+
+```sh
+BANK_DETAILS_KEY=$(openssl rand -base64 32)
+```
+Required in production. Admin screens only receive masked values (`••••1234`).
+
 ## Database migrations
 Schema changes go through `migrations/` only. Never change the schema by hand.
 

@@ -49,6 +49,11 @@ const schema = z
     SMTP_PASS: prodOnly,
 
     FIREBASE_SERVICE_ACCOUNT_PATH: prodOnly,
+
+    // 32 random bytes, base64 (openssl rand -base64 32): encrypts bank details
+    BANK_DETAILS_KEY: isProd
+      ? z.string().refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64-encoded')
+      : z.string().optional(),
   })
   .refine((env) => env.DATABASE_URL || (env.DB_HOST && env.DB_NAME), {
     message: 'set DATABASE_URL, or DB_HOST and DB_NAME',
