@@ -89,7 +89,7 @@ module.exports = {
   advertiserAuth: {
     email: { body: { email: f.email } },
     emailOtp: { body: { email: f.email, otp: f.otp } },
-    signup: { body: { companyName: f.text(255), email: f.email, password: f.newPassword, phone: f.optText(20) } },
+    signup: { body: { companyName: f.text(255), email: f.email, password: f.newPassword, phone: f.optText(20), verified_email_token: f.token } },
     login: { body: { email: f.email, password: f.password } },
     reset: { body: { reset_token: f.token, new_password: f.newPassword } },
   },

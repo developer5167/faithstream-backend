@@ -1,8 +1,31 @@
 require('../config/env');
 const nodemailer = require('nodemailer');
-const db = require('../config/db');
 const redisClient = require('../config/redis');
-const { randomInt } = require('crypto');
+const crypto = require('crypto');
+const { randomInt } = crypto;
+
+// Codes are stored as an HMAC, never in plain text, and compared in constant time.
+const otpKey = () => crypto.createHmac('sha256', process.env.JWT_SECRET || '').update('faithstream-otp').digest();
+const hashOtp = (purpose, email, otp) =>
+  crypto.createHmac('sha256', otpKey()).update(`${purpose}:${email}:${otp}`).digest('hex');
+const sameHash = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length &&
+  crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+const OTP_TTL_SECONDS = 600;
+const RESEND_COOLDOWN_SECONDS = 60;
+const MAX_SENDS_PER_HOUR = 5;
+const MAX_ATTEMPTS = 5;
+const norm = (email) => String(email).trim().toLowerCase();
+
+/** Stops email bombing and code cycling: one code a minute, five an hour, per email and purpose. */
+async function checkSendLimits(purpose, email) {
+  const fresh = await redisClient.set(`otp_cooldown:${purpose}:${email}`, '1', { NX: true, EX: RESEND_COOLDOWN_SECONDS });
+  if (!fresh) throw new AppError('Please wait a minute before requesting another code.', 429);
+  const hourKey = `otp_sends:${purpose}:${email}`;
+  const sends = await redisClient.incr(hourKey);
+  if (sends === 1) await redisClient.expire(hourKey, 3600);
+  if (sends > MAX_SENDS_PER_HOUR) throw new AppError('Too many codes requested. Please try again in an hour.', 429);
+}
 const { AppError } = require('../utils/errors');
 
 
@@ -16,79 +39,6 @@ const transporter = nodemailer.createTransport({
   },
   requireTLS: true,
 });
-
-exports.generateAndSendOTP = async (email) => {
-  const otp = randomInt(100000, 1000000).toString();
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-
-  await db.query(
-    `INSERT INTO advertiser_otps (email, otp_code, expires_at, failed_attempts, is_verified)
-     VALUES ($1, $2, $3, 0, false)
-     ON CONFLICT (email) DO UPDATE 
-     SET otp_code = $2, expires_at = $3, failed_attempts = 0, is_verified = false`,
-    [email, otp, expiresAt]
-  );
-
-  const mailOptions = {
-    from: `"FaithStream Support" <${process.env.SMTP_USER}>`,
-    to: email,
-    subject: 'Your Advertiser Registration OTP',
-    text: `Your OTP for advertiser registration is: ${otp}. It expires in 10 minutes.`,
-    html: `
-      <div style="font-family: sans-serif; padding: 20px; color: #333;">
-        <h2>FaithStream Advertiser Portal</h2>
-        <p>Your verification code is:</p>
-        <h1 style="color: #388bfd; font-size: 40px; letter-spacing: 5px;">${otp}</h1>
-        <p>This code expires in 10 minutes.</p>
-        <hr />
-        <p style="font-size: 12px; color: #666;">If you didn't request this, please ignore this email.</p>
-      </div>
-    `,
-  };
-
-  await transporter.sendMail(mailOptions);
-  return true;
-};
-
-exports.verifyOTP = async (email, otp) => {
-  const recordRes = await db.query(`SELECT * FROM advertiser_otps WHERE email = $1`, [email]);
-  
-  if (recordRes.rows.length === 0) {
-    throw new AppError('No OTP found for this email. Please request a new one.');
-  }
-
-  const record = recordRes.rows[0];
-
-  if (record.is_verified) {
-    return true; // Already verified
-  }
-
-  if (record.failed_attempts >= 5) {
-    throw new AppError('Too many failed attempts. Please request a new OTP.');
-  }
-
-  if (new Date(record.expires_at) < new Date()) {
-    throw new AppError('OTP has expired. Please request a new one.');
-  }
-
-  if (record.otp_code !== otp) {
-    await db.query(`UPDATE advertiser_otps SET failed_attempts = failed_attempts + 1 WHERE email = $1`, [email]);
-    throw new AppError('Invalid OTP');
-  }
-
-  // Mark as verified instead of deleting immediately so register() can check it later
-  await db.query(`UPDATE advertiser_otps SET is_verified = true WHERE email = $1`, [email]);
-  return true;
-};
-
-exports.isEmailVerified = async (email) => {
-  const res = await db.query(`SELECT is_verified FROM advertiser_otps WHERE email = $1`, [email]);
-  return res.rows.length > 0 && res.rows[0].is_verified;
-};
-
-exports.clearOTP = async (email) => {
-  await db.query(`DELETE FROM advertiser_otps WHERE email = $1`, [email]);
-};
 
 /**
  * Send login credentials to a newly created artist account
@@ -161,16 +111,13 @@ exports.sendArtistCredentials = async ({ name, email, password }) => {
  * @param {string} title - The email subject title
  * @param {string} description - The descriptive text explaining the purpose
  */
-exports.generateAndSendGenericOTP = async (email, purpose, title, description) => {
+exports.generateAndSendGenericOTP = async (rawEmail, purpose, title, description) => {
+  const email = norm(rawEmail);
+  await checkSendLimits(purpose, email);
+
   const otp = randomInt(100000, 1000000).toString();
-  
-  // Store OTP in Redis (10 mins = 600 seconds)
-  const redisKey = `otp:${purpose}:${email}`;
-  await redisClient.setEx(redisKey, 600, otp);
-  
-  // Maintain a rate-limit counter to prevent abuse (optional but good practice)
-  const attemptsKey = `otp_attempts:${purpose}:${email}`;
-  await redisClient.setEx(attemptsKey, 600, "0"); // Reset failed attempts
+  await redisClient.setEx(`otp:${purpose}:${email}`, OTP_TTL_SECONDS, hashOtp(purpose, email, otp));
+  await redisClient.setEx(`otp_attempts:${purpose}:${email}`, OTP_TTL_SECONDS, '0');
 
   const mailOptions = {
     from: `"FaithStream Support" <${process.env.SMTP_USER}>`,
@@ -205,32 +152,29 @@ exports.generateAndSendGenericOTP = async (email, purpose, title, description) =
  * @param {string} purpose - A namespace string (e.g., 'register', 'reset_password')
  * @returns {boolean} - True if valid, throws error otherwise
  */
-exports.verifyGenericOTP = async (email, otp, purpose) => {
+exports.verifyGenericOTP = async (rawEmail, otp, purpose) => {
+  const email = norm(rawEmail);
   const redisKey = `otp:${purpose}:${email}`;
   const attemptsKey = `otp_attempts:${purpose}:${email}`;
 
-  const storedOtp = await redisClient.get(redisKey);
-  
-  if (!storedOtp) {
+  const storedHash = await redisClient.get(redisKey);
+  if (!storedHash) {
     throw new AppError('OTP has expired or does not exist. Please request a new one.');
   }
 
-  // Check rate limits
+  // 5 guesses per code; a new code needs a new send (rate limited above).
   const attempts = await redisClient.incr(attemptsKey);
-  if (attempts > 5) {
-    // Lock them out of this specific OTP after 5 fails to prevent brute force
+  if (attempts > MAX_ATTEMPTS) {
     await redisClient.del(redisKey);
     throw new AppError('Too many failed attempts. OTP invalidated. Please request a new one.');
   }
 
-  if (storedOtp !== otp) {
+  if (!sameHash(storedHash, hashOtp(purpose, email, String(otp).trim()))) {
     throw new AppError('Invalid OTP code.');
   }
 
-  // OTP verified successfully! Clean it up so it can't be reused.
-  await redisClient.del(redisKey);
-  await redisClient.del(attemptsKey);
-  
+  // Single use
+  await redisClient.del([redisKey, attemptsKey]);
   return true;
 };
 

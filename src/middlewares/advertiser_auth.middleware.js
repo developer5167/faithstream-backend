@@ -1,5 +1,6 @@
 const jwtUtil = require('../utils/jwt.util');
 const advertiserRepo = require('../repositories/advertiser.repo');
+const advertiserSessions = require('../services/advertiserSession.service');
 
 module.exports = async (req, res, next) => {
   // ✅ Prefer HttpOnly cookie (XSS-safe) over Authorization header
@@ -19,6 +20,10 @@ module.exports = async (req, res, next) => {
     // Safety check: ensure it's an advertiser token
     if (decoded.type !== 'advertiser') {
       return res.status(403).json({ error: 'Access denied: Not an advertiser account' });
+    }
+
+    if (await advertiserSessions.isRevoked(token, decoded)) {
+      return res.status(401).json({ error: 'Session has ended. Please log in again.' });
     }
 
     const advertiser = await advertiserRepo.findById(decoded.id);

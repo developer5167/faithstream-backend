@@ -3,38 +3,44 @@ const bcrypt = require('../utils/password.util');
 const jwt = require('../utils/jwt.util');
 const otpService = require('./otp.service');
 const { AppError } = require('../utils/errors');
+const advertiserSessions = require('./advertiserSession.service');
+
+const norm = (email) => String(email).trim().toLowerCase();
 
 exports.initiateSignup = async (email) => {
   const existing = await advertiserRepo.findByEmail(email);
   if (existing) throw new AppError('Email already registered');
 
-  await otpService.generateAndSendOTP(email);
+  await otpService.generateAndSendGenericOTP(
+    email,
+    'advertiser_signup',
+    'Verify Your FaithStream Advertiser Account',
+    'Use this code to verify your email address for FaithStream Ads.'
+  );
   return { message: 'OTP sent successfully' };
 };
 
 exports.verifyEmail = async (email, otp) => {
-  await otpService.verifyOTP(email, otp);
-  return { message: 'Email verified successfully' };
+  await otpService.verifyGenericOTP(email, otp, 'advertiser_signup');
+  // Proof of verification for the signup request (15 min), like the user flow.
+  const verified_email_token = jwt.signPurposeToken({ email: norm(email) }, 'advertiser_signup', '15m');
+  return { message: 'Email verified successfully', verified_email_token };
 };
 
-exports.register = async ({ companyName, email, password, phone }) => {
+exports.register = async ({ companyName, email, password, phone, verified_email_token }) => {
   const existing = await advertiserRepo.findByEmail(email);
   if (existing) throw new AppError('Email already registered');
 
-  // Verify that the email was actually validated via OTP
-  const isVerified = await otpService.isEmailVerified(email);
-  if (!isVerified) {
+  // The email must have been verified in this signup (token from /verify-otp)
+  const proof = jwt.verifyPurposeToken(verified_email_token, 'advertiser_signup');
+  if (proof.email !== norm(email)) {
     throw new AppError('Email has not been verified via OTP. Please complete OTP verification first.');
   }
   
   const hash = await bcrypt.hash(password);
   const advertiser = await advertiserRepo.createAdvertiser(companyName, email, hash, phone);
   
-  // Clear the OTP record so it can't be reused
-  await otpService.clearOTP(email);
-
   const token = jwt.signAdvertiser(advertiser.id);
-  await advertiserRepo.saveToken(advertiser.id, token);
 
   return {
     token,
@@ -59,7 +65,6 @@ exports.login = async ({ email, password }) => {
   if (advertiser.status !== 'ACTIVE') throw new AppError('Account is suspended');
 
   const token = jwt.signAdvertiser(advertiser.id);
-  await advertiserRepo.saveToken(advertiser.id, token);
 
   return {
     token,
@@ -90,7 +95,7 @@ exports.me = async (advertiserId) => {
 };
 
 exports.logout = async (advertiserId, token) => {
-  await advertiserRepo.removeToken(advertiserId, token);
+  await advertiserSessions.revokeToken(token);
 };
 
 // ==========================================
@@ -132,6 +137,7 @@ exports.resetPassword = async (resetToken, newPassword) => {
   if (!payload || !payload.email || payload.type !== 'advertiser') {
     throw new AppError('Invalid or expired reset token. Please request a new OTP.');
   }
+  await advertiserSessions.consumeResetToken(payload);
 
   // 2. Locate the user
   const advertiser = await advertiserRepo.findByEmail(payload.email);
@@ -148,8 +154,8 @@ exports.resetPassword = async (resetToken, newPassword) => {
   await redisClient.del(`otp:advertiser_reset_password:${payload.email}`);
   await redisClient.del(`otp_attempts:advertiser_reset_password:${payload.email}`);
 
-  // 4. Invalidate all existing sessions (security best practice)
-  await advertiserRepo.removeAllTokens(advertiser.id);
+  // 4. Every token issued before now stops working (all devices logged out)
+  await advertiserSessions.revokeAllBefore(advertiser.id);
 
   return { message: 'Password updated successfully. All previous sessions have been logged out.' };
 };

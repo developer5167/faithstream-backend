@@ -23,29 +23,6 @@ exports.findById = async (id) => {
   return res.rows[0];
 };
 
-exports.saveToken = async (advertiserId, token) => {
-  await db.query(
-    `INSERT INTO advertiser_tokens (advertiser_id, token, created_at)
-     VALUES ($1, $2, NOW())
-     ON CONFLICT (advertiser_id, token) DO NOTHING`,
-    [advertiserId, token]
-  );
-};
-
-exports.removeToken = async (advertiserId, token) => {
-  await db.query(
-    `DELETE FROM advertiser_tokens WHERE advertiser_id=$1 AND token=$2`,
-    [advertiserId, token]
-  );
-};
-
-exports.removeAllTokens = async (advertiserId) => {
-  await db.query(
-    `DELETE FROM advertiser_tokens WHERE advertiser_id=$1`,
-    [advertiserId]
-  );
-};
-
 exports.updatePassword = async (advertiserId, hash) => {
   await db.query(
     `UPDATE advertisers SET password_hash = $2, updated_at = NOW() WHERE id = $1`,
