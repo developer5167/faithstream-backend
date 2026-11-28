@@ -1,6 +1,22 @@
 const s3Util = require('../utils/s3.util');
 const { AppError } = require('../utils/errors');
 
+const MB = 1024 * 1024;
+// Largest file S3 will accept per upload type.
+const MAX_UPLOAD_BYTES = {
+  song_audio: 200 * MB,
+  admin_upload: 200 * MB,
+  album_cover: 10 * MB,
+  song_cover: 10 * MB,
+  artist_profile: 10 * MB,
+  user_profile: 10 * MB,
+  ad_image: 10 * MB,
+  artist_selfie_video: 15 * MB,
+  ad_video: 50 * MB,
+};
+const DEFAULT_MAX_BYTES = 10 * MB;
+exports.MAX_UPLOAD_BYTES = MAX_UPLOAD_BYTES;
+
 /**
  * Generate presigned URL for file upload
  * @param {Object} params - Upload parameters
@@ -51,15 +67,17 @@ exports.generatePresignedUrl = ({ fileName, contentType, uploadType, userId, res
     userRole
   });
 
-  // Generate presigned URL
-  const uploadUrl = s3Util.getPresignedUploadUrl(s3Key, contentType);
+  // Presigned POST: S3 itself enforces the size limit and content type.
+  const maxBytes = MAX_UPLOAD_BYTES[uploadType] || DEFAULT_MAX_BYTES;
+  const upload = s3Util.getPresignedPost(s3Key, contentType, maxBytes);
 
   // Generate the public URL (without query params)
   const publicUrl = `https://${process.env.AWS_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${s3Key}`;
 
   return {
-    uploadUrl,
+    upload,     // { url, fields }: POST multipart/form-data, file last
     s3Key,
-    publicUrl
+    publicUrl,
+    maxBytes,
   };
 };

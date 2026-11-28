@@ -75,26 +75,28 @@ exports.deleteFromS3ByUrl = async (url) => {
 };
 
 /**
- * Generate presigned URL for uploading files to S3
- * @param {string} key - The S3 key (file path)
- * @param {string} contentType - The file content type (e.g., 'image/jpeg')
- * @returns {string} - Presigned URL for upload
+ * Presigned POST for browser/app uploads. Unlike a presigned PUT, the signed
+ * policy is enforced by S3: the file must be between 1 byte and maxBytes,
+ * must be sent with exactly this Content-Type, and lands only at this key.
+ *
+ * Client: POST multipart/form-data to `url` with every entry of `fields`
+ * first, then the file as the last field named "file".
  */
-exports.getPresignedUploadUrl = (key, contentType) => {
-  return s3.getSignedUrl('putObject', {
+exports.getPresignedPost = (key, contentType, maxBytes, expiresSeconds = 300) =>
+  s3.createPresignedPost({
     Bucket: process.env.AWS_BUCKET,
-    Key: key,
-    ContentType: contentType,
-    // ✅ SECURITY: Store Content-Disposition on the S3 object permanently.
-    // When a browser loads this file (e.g. in an <img> tag), S3 returns:
-    //   Content-Disposition: inline
-    //   Content-Type: image/jpeg  (<-- exactly what we set)
-    // This tells the browser to render it as the declared type, NOT sniff the bytes.
-    // Without this, a browser could misinterpret file contents and execute injected scripts.
-    ContentDisposition: 'inline',
-    Expires: 60 * 5, // 5 minutes
+    Expires: expiresSeconds,
+    Fields: {
+      key,
+      'Content-Type': contentType,
+      'Content-Disposition': 'inline',
+    },
+    Conditions: [
+      ['content-length-range', 1, maxBytes],
+      ['eq', '$Content-Type', contentType],
+      ['eq', '$Content-Disposition', 'inline'],
+    ],
   });
-};
 
 /**
  * Generate S3 key with proper folder structure
