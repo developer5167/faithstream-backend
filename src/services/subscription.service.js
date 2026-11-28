@@ -2,6 +2,8 @@ const axios = require('axios');
 const crypto = require('crypto');
 require('../config/env');
 const subRepo = require('../repositories/subscription.repo');
+const paymentRepo = require('../repositories/payment.repo');
+const redisClient = require('../config/redis');
 const notificationService = require('./notification.service');
 const { AppError } = require('../utils/errors');
 
@@ -10,6 +12,42 @@ const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;
 const WEBHOOK_SECRET      = process.env.RAZORPAY_WEBHOOK_SECRET;
 const PREMIUM_AMOUNT      = parseInt(process.env.RAZORPAY_PREMIUM_AMOUNT || '9900'); // paise
 const APP_BASE_URL        = process.env.APP_BASE_URL || 'https://api.faithstream.sotersystems.in';
+
+const razorpayAuth = () => ({ Authorization: `Basic ${Buffer.from(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`).toString('base64')}` });
+const razorpayGet = async (path) => (await axios.get(`https://api.razorpay.com/v1/${path}`, { headers: razorpayAuth() })).data;
+exports._razorpayGet = (path) => razorpayGet(path); // replaced in tests
+
+const safeEqualHex = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length &&
+  crypto.timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
+
+/**
+ * Applies a verified, captured Premium payment once and notifies the user.
+ * Everything that matters (amount, owner, status) comes from Razorpay.
+ */
+async function applyPremiumPayment({ userId, payment, orderId }) {
+  if (payment.status !== 'captured') throw new AppError(`Payment is not captured (status: ${payment.status})`);
+  if (payment.currency !== 'INR') throw new AppError('Unexpected payment currency');
+  if (Number(payment.amount) < PREMIUM_AMOUNT) throw new AppError('Payment amount is lower than the Premium price');
+
+  const result = await paymentRepo.applySubscriptionPayment({
+    userId,
+    paymentId: payment.id,
+    orderId: orderId || payment.order_id,
+    amount: Number(payment.amount) / 100,
+    paidAt: payment.created_at ? new Date(payment.created_at * 1000) : new Date(),
+  });
+  await redisClient.del(`sub_status:${userId}`).catch(() => {});
+
+  if (result.applied) {
+    Promise.resolve(notificationService.sendToUser(
+      userId,
+      '🎉 Premium Activated!',
+      'Your FaithStream Premium subscription is now active. Enjoy ad-free listening!',
+      { type: 'subscription_activated' }
+    )).catch(() => {});
+  }
+  return result;
+}
 
 // ── Create a Razorpay Order (for razorpay_flutter plugin) ───────────────────
 
@@ -43,31 +81,35 @@ exports.createOrder = async (userId) => {
 // ── Verify payment & activate subscription ────────────────────────────────────
 
 exports.verifyPayment = async (userId, { razorpay_order_id, razorpay_payment_id, razorpay_signature }) => {
-  // Verify HMAC signature (constant-time comparison to prevent timing attacks)
-  const body = `${razorpay_order_id}|${razorpay_payment_id}`;
-  const expected = crypto
-    .createHmac('sha256', RAZORPAY_KEY_SECRET)
-    .update(body)
-    .digest('hex');
-
-  const sigValid = expected.length === razorpay_signature.length &&
-    crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(razorpay_signature, 'hex'));
-  if (!sigValid) {
+  // 1. The (order, payment) pair came from Razorpay checkout
+  const expected = crypto.createHmac('sha256', RAZORPAY_KEY_SECRET)
+    .update(`${razorpay_order_id}|${razorpay_payment_id}`).digest('hex');
+  if (!safeEqualHex(expected, razorpay_signature)) {
     throw new AppError('Payment verification failed — invalid signature');
   }
 
-  await subRepo.activateByPaymentId(userId, razorpay_payment_id, PREMIUM_AMOUNT / 100);
-  console.log(`[Subscription] Verified & activated PREMIUM for user ${userId}`);
-  
-  // Notify user
-  notificationService.sendToUser(
-    userId,
-    '🎉 Premium Activated!',
-    'Your FaithStream Premium subscription is now active. Enjoy ad-free listening!',
-    { type: 'subscription_activated' }
-  );
+  // 2. ...for this user's Premium order, and was actually paid
+  let order, payment;
+  try {
+    [order, payment] = await Promise.all([
+      exports._razorpayGet(`orders/${encodeURIComponent(razorpay_order_id)}`),
+      exports._razorpayGet(`payments/${encodeURIComponent(razorpay_payment_id)}`),
+    ]);
+  } catch (err) {
+    console.error('[Subscription] Razorpay lookup failed:', err.response?.data || err.message);
+    throw new AppError('Could not confirm the payment with Razorpay. Please try again.', 502);
+  }
+  if (order?.notes?.user_id !== userId || order?.notes?.plan !== 'PREMIUM') {
+    throw new AppError('This payment does not belong to your account', 403);
+  }
+  if (payment?.order_id !== razorpay_order_id) throw new AppError('Payment does not match the order');
 
-  return { success: true, message: 'Subscription activated!' };
+  // 3. Apply once: re-sending the same payment does not extend Premium again
+  const { applied } = await applyPremiumPayment({ userId, payment, orderId: razorpay_order_id });
+  return {
+    success: true,
+    message: applied ? 'Subscription activated!' : 'This payment was already applied.',
+  };
 };
 
 // ── Create a Razorpay Payment Link (legacy, kept for admin use) ───────────────
@@ -104,8 +146,12 @@ exports.createPaymentLink = async (userId) => {
       expires_at: new Date((Math.floor(Date.now() / 1000) + 3 * 24 * 3600) * 1000),
     };
   } catch (err) {
-    // Fallback for development (no Razorpay keys configured)
-    console.warn('[Subscription] Razorpay not configured — returning mock payment link');
+    // Never hand users a fake payment link outside development
+    if (process.env.NODE_ENV !== 'development') {
+      console.error('[Subscription] createPaymentLink failed:', err.response?.data || err.message);
+      throw new AppError('Payments are temporarily unavailable. Please try again later.', 502);
+    }
+    console.warn('[Subscription] Razorpay not configured — returning mock payment link (development only)');
     return {
       payment_link_id: `mock_${Date.now()}`,
       payment_url: `https://rzp.io/l/mock-faithstream`,
@@ -139,60 +185,37 @@ exports.getUserSubscription = async (userId) => {
 exports.handleWebhook = async (req) => {
   const body      = req.body; // raw Buffer from express.raw()
   const signature = req.headers['x-razorpay-signature'];
+  const eventId   = req.headers['x-razorpay-event-id'];
 
-  // Verify signature (constant-time comparison to prevent timing attacks)
-  const expected = crypto
-    .createHmac('sha256', WEBHOOK_SECRET)
-    .update(body)
-    .digest('hex');
-
-  const sigValid = expected.length === signature.length &&
-    crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(signature, 'hex'));
-  if (!sigValid) {
-    throw new AppError('Invalid webhook signature');
+  if (!WEBHOOK_SECRET) throw new Error('RAZORPAY_WEBHOOK_SECRET is not set');
+  if (!Buffer.isBuffer(body) || typeof signature !== 'string') {
+    throw new AppError('Invalid webhook signature', 400);
+  }
+  const expected = crypto.createHmac('sha256', WEBHOOK_SECRET).update(body).digest('hex');
+  if (!safeEqualHex(expected, signature)) {
+    throw new AppError('Invalid webhook signature', 400);
   }
 
   const event   = JSON.parse(body);
   const evtName = event.event;
-  const payload = event.payload;
+  const payload = event.payload || {};
 
-  console.log(`[Subscription Webhook] Event: ${evtName}`);
-
-  // Payment link paid
-  if (evtName === 'payment_link.paid') {
-    const payment = payload.payment?.entity;
-    const notes   = payload.payment_link?.entity?.notes || payment?.notes || {};
-    const userId  = notes.user_id;
-    const amount  = (payment?.amount || PREMIUM_AMOUNT) / 100;
-
-    if (userId) {
-      // Activate subscription
-      await subRepo.activateByPaymentId(userId, payment.id, amount);
-      console.log(`[Subscription] Activated PREMIUM for user ${userId}`);
-
-      // Notify user
-      notificationService.sendToUser(
-        userId,
-        '🎉 Premium Activated!',
-        'Your FaithStream Premium subscription is now active. Enjoy ad-free listening!',
-        { type: 'subscription_activated' }
-      );
-    }
-    return;
+  // Razorpay retries deliveries: handle each event id once. (Applying a
+  // payment is idempotent anyway; this just avoids repeat work.)
+  if (eventId && !(await paymentRepo.recordWebhookEvent('RAZORPAY', String(eventId), String(evtName)))) {
+    return { duplicate: true };
   }
 
-  // Also handle generic payment.captured (backup)
-  if (evtName === 'payment.captured') {
-    const payment = payload.payment?.entity;
-    const notes   = payment?.notes || {};
-    const userId  = notes.user_id;
-    const amount  = (payment?.amount || PREMIUM_AMOUNT) / 100;
+  if (evtName !== 'payment_link.paid' && evtName !== 'payment.captured') return { ignored: evtName };
 
-    if (userId && notes.plan === 'PREMIUM') {
-      await subRepo.activateByPaymentId(userId, payment.id, amount);
-      console.log(`[Subscription] Activated PREMIUM (payment.captured) for user ${userId}`);
-    }
-  }
+  const payment = payload.payment?.entity;
+  // Notes were set by us when creating the order / payment link
+  const notes = (evtName === 'payment_link.paid' ? payload.payment_link?.entity?.notes : null) || payment?.notes || {};
+  if (!payment || !notes.user_id || notes.plan !== 'PREMIUM') return { ignored: evtName };
+
+  const result = await applyPremiumPayment({ userId: notes.user_id, payment });
+  console.log(`[Subscription Webhook] ${evtName} for user ${notes.user_id}: ${result.applied ? 'applied' : 'already applied'}`);
+  return result;
 };
 
 // ── Admin: stats ──────────────────────────────────────────────────────────────

@@ -3,27 +3,6 @@ const redisClient = require('../config/redis');
 
 // ── Activate on payment ───────────────────────────────────────────────────────
 
-exports.activateByPaymentId = async (userId, paymentId, amount) => {
-  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // +30 days
-  await db.query(
-    `INSERT INTO subscriptions
-       (user_id, provider, plan, amount, status, razorpay_payment_id, started_at, expires_at)
-     VALUES ($1, 'RAZORPAY', 'PREMIUM', $2, 'ACTIVE', $3, NOW(), $4)
-     ON CONFLICT (user_id)
-     DO UPDATE
-       SET status              = 'ACTIVE',
-           plan                = 'PREMIUM',
-           amount              = $2,
-           razorpay_payment_id = $3,
-           started_at          = NOW(),
-           expires_at          = $4`,
-    [userId, amount, paymentId, expiresAt]
-  );
-  
-  // Invalidate Redis cache instantly
-  await redisClient.del(`sub_status:${userId}`).catch(console.error);
-};
-
 // ── Legacy activate (keep for compatibility) ──────────────────────────────────
 
 exports.activate = async (userId, start, end) => {
@@ -161,29 +140,16 @@ exports.findAllForAdmin = async ({ page = 1, limit = 20, status } = {}) => {
 };
 
 exports.getRevenueSummary = async (month) => {
-  // month format: 'YYYY-MM' or null = current month
-  if (month) {
-    const res = await db.query(
-      `SELECT
-         COUNT(*)                              AS total_subscribers,
-         COUNT(*) FILTER (WHERE status='ACTIVE') AS active_subscribers,
-         COALESCE(SUM(amount), 0)             AS total_revenue
-       FROM subscriptions
-       WHERE status IN ('ACTIVE','EXPIRED')
-         AND to_char(started_at, 'YYYY-MM') = $1`,
-      [month]
-    );
-    return res.rows[0];
-  }
-
+  // month 'YYYY-MM' (UTC); defaults to the current month.
+  const m = month || new Date().toISOString().slice(0, 7);
   const res = await db.query(
     `SELECT
-       COUNT(*)                              AS total_subscribers,
-       COUNT(*) FILTER (WHERE status='ACTIVE') AS active_subscribers,
-       COALESCE(SUM(amount), 0)             AS total_revenue
-     FROM subscriptions
-     WHERE status IN ('ACTIVE','EXPIRED')
-       AND to_char(started_at, 'YYYY-MM') = to_char(NOW(), 'YYYY-MM')`
+       (SELECT COUNT(DISTINCT user_id) FROM payments
+         WHERE purpose = 'SUBSCRIPTION' AND to_char(paid_at AT TIME ZONE 'UTC', 'YYYY-MM') = $1) AS total_subscribers,
+       (SELECT COUNT(*) FROM subscriptions WHERE status = 'ACTIVE' AND expires_at > now())     AS active_subscribers,
+       (SELECT COALESCE(SUM(amount), 0) FROM payments
+         WHERE purpose = 'SUBSCRIPTION' AND to_char(paid_at AT TIME ZONE 'UTC', 'YYYY-MM') = $1) AS total_revenue`,
+    [m]
   );
   return res.rows[0];
 };

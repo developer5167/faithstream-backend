@@ -67,13 +67,6 @@ exports.getArtistMonthlySummary = async (artistUserId, month) => {
   return res.rows;
 };
 
-exports.getMonthlyRevenue = async (month) => {
-  const res = await db.query(
-    `SELECT COALESCE(SUM(amount), 0) AS total
-     FROM subscriptions
-     WHERE to_char(started_at, 'YYYY-MM') = $1
-       AND status = 'ACTIVE'`,
-    [month]
-  );
-  return parseFloat(res.rows[0].total);
-};
+// Revenue actually received that month (payments ledger), not the current
+// state of subscriptions: renewals and expiries no longer erase revenue.
+exports.getMonthlyRevenue = (month) => require('./payment.repo').getSubscriptionRevenue(month);

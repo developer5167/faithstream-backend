@@ -20,9 +20,10 @@ async function addStreams(songId, count, month = MONTH) {
 }
 async function addRevenue(amount, month = MONTH) {
   const user = await createUser('Subscriber');
+  // Revenue comes from the payments ledger
   await db.query(
-    `INSERT INTO subscriptions (user_id, provider, plan, amount, status, started_at, expires_at)
-     VALUES ($1, 'RAZORPAY', 'PREMIUM', $2, 'ACTIVE', ($3 || '-10')::timestamp, now() + interval '30 days')`,
+    `INSERT INTO payments (user_id, provider_payment_id, purpose, amount, paid_at)
+     VALUES ($1, 'pay_' || gen_random_uuid(), 'SUBSCRIPTION', $2, ($3 || '-10T12:00:00Z')::timestamptz)`,
     [user, amount, month]);
 }
 async function wallet(artistId) {
@@ -35,7 +36,7 @@ async function wallet(artistId) {
 before(async () => { await db.query('SELECT 1'); });
 
 beforeEach(async () => {
-  await truncate('artist_earnings', 'artist_wallets', 'streams', 'songs', 'subscriptions', 'users');
+  await truncate('artist_earnings', 'artist_wallets', 'streams', 'songs', 'payments', 'subscriptions', 'users');
   artistA = await createUser('Artist A');
   artistB = await createUser('Artist B');
   listener = await createUser('Listener');
