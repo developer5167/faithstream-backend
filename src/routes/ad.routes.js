@@ -1,4 +1,8 @@
 const router = require('express').Router();
+const { requireOwnedMedia } = require('../middlewares/ownedMedia.middleware');
+
+// The S3 key (deleted by the ad cleanup job) is derived from the verified media_url.
+const adMedia = requireOwnedMedia(['media_url'], { keyField: 's3_key' });
 const controller = require('../controllers/ad.controller');
 const auth = require('../middlewares/auth.middleware');
 const advertiserAuth = require('../middlewares/advertiser_auth.middleware');
@@ -12,7 +16,7 @@ router.post('/track', auth, controller.trackAdEvent);
 
 // Advertiser Dashboard
 // Advertiser Dashboard
-router.post('/', advertiserAuth, controller.createAd);
+router.post('/', advertiserAuth, adMedia, controller.createAd);
 router.get('/my', advertiserAuth, controller.getMyAds);
 router.get('/my/dashboard', advertiserAuth, controller.getDashboardStats);
 router.get('/my/:id', advertiserAuth, controller.getAdDetails);

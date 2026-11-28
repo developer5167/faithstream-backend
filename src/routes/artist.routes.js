@@ -1,10 +1,16 @@
 const router = require('express').Router();
+const { requireOwnedMedia } = require('../middlewares/ownedMedia.middleware');
+const artistRepo = require('../repositories/artist.repo');
+
+const applicationMedia = requireOwnedMedia(['govt_id_url', 'selfie_video_url'], {
+  loadCurrent: (req) => artistRepo.findByUserId(req.user.id),
+});
 const artistController = require('../controllers/artist.controller');
 const auth = require('../middlewares/auth.middleware');
 const admin = require('../middlewares/admin.middleware');
 
 // user → request artist access
-router.post('/request', auth, artistController.requestArtist);
+router.post('/request', auth, applicationMedia, artistController.requestArtist);
 
 // user → check artist status
 router.get('/status', auth, artistController.getArtistStatus);

@@ -1,4 +1,5 @@
 const uploadService = require('../services/upload.service');
+const mediaUploadRepo = require('../repositories/mediaUpload.repo');
 const albumRepo = require('../repositories/album.repo');
 const songRepo = require('../repositories/song.repo');
 const { publicMessage, statusOf } = require('../utils/errors');
@@ -108,6 +109,15 @@ exports.getPresignedUrl = async (req, res) => {
       userId,
       resourceId,
       userRole
+    });
+
+    // Record who this key was issued to; records may only reference their own uploads.
+    await mediaUploadRepo.record({
+      s3Key: result.s3Key,
+      uploaderId: userId,
+      uploaderType: req.user.type === 'advertiser' ? 'advertiser' : 'user',
+      uploadType,
+      contentType,
     });
 
     res.json({

@@ -24,6 +24,38 @@ exports.getObjectAsString = async (key) => {
   return data.Body.toString('utf-8');
 };
 
+const envPrefix = () => (process.env.NODE_ENV === 'development' ? 'development' : 'live');
+const bucketUrlBase = () => `https://${process.env.AWS_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/`;
+
+// Only user media lives under these folders. Deletion helpers refuse
+// anything else (database backups, other environments, typos).
+const MEDIA_FOLDERS = ['songs', 'albums', 'ads', 'profiles', 'admin', 'general'];
+exports.isMediaKey = (key) =>
+  typeof key === 'string' &&
+  !key.includes('..') &&
+  MEDIA_FOLDERS.some((f) => key.startsWith(`${envPrefix()}/${f}/`));
+
+/** S3 key for a URL in our bucket, or null for anything else. */
+exports.keyFromUrl = (url) => {
+  if (typeof url !== 'string') return null;
+  const base = bucketUrlBase();
+  if (!url.startsWith(base)) return null;
+  const key = decodeURIComponent(url.slice(base.length).split('?')[0]);
+  return key || null;
+};
+
+exports.publicUrlForKey = (key) => `${bucketUrlBase()}${key}`;
+
+/** Delete a media object by key. Non-media keys are refused, not deleted. */
+exports.deleteMediaKey = async (key) => {
+  if (!exports.isMediaKey(key)) {
+    console.warn(`[S3 Util] Refusing to delete non-media key: ${key}`);
+    return false;
+  }
+  await s3.deleteObject({ Bucket: process.env.AWS_BUCKET, Key: key }).promise();
+  return true;
+};
+
 /**
  * Delete an object from S3 using its full public URL
  * @param {string} url - The full public URL of the S3 object
@@ -31,17 +63,12 @@ exports.getObjectAsString = async (key) => {
 exports.deleteFromS3ByUrl = async (url) => {
   if (!url) return;
   try {
-    const bucketUrlBase = `https://${process.env.AWS_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/`;
-    if (!url.startsWith(bucketUrlBase)) {
+    const key = exports.keyFromUrl(url);
+    if (!key) {
       console.log(`[S3 Util] URL ${url} is not from standard bucket format. Skipping.`);
       return;
     }
-    const key = url.replace(bucketUrlBase, '');
-    await s3.deleteObject({
-      Bucket: process.env.AWS_BUCKET,
-      Key: key
-    }).promise();
-    console.log(`[S3 Util] Deleted Object: ${key}`);
+    if (await exports.deleteMediaKey(key)) console.log(`[S3 Util] Deleted Object: ${key}`);
   } catch (err) {
     console.error(`[S3 Util] Error deleting ${url} from S3:`, err);
   }
