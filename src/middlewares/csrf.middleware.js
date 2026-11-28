@@ -6,7 +6,7 @@
  * Requests with an Authorization header (the mobile app) can't be forged by
  * another site and are not affected; neither are GET/HEAD/OPTIONS.
  */
-const AUTH_COOKIES = ['advertiser_token', 'token'];
+const AUTH_COOKIES = ['advertiser_token', 'token', 'refresh_token'];
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 module.exports = (allowedOrigins) => (req, res, next) => {

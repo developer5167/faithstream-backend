@@ -112,3 +112,42 @@ exports.logout = async (req, res) => {
     sendError(res, err);
   }
 };
+
+// ── Web (cookie) sessions, for the admin hub ─────────────────────────────────
+// Same login and rotation rules as the app, but tokens live in HttpOnly
+// cookies that page scripts can't read, instead of localStorage.
+const { setWebSessionCookies, clearWebSessionCookies } = require('../utils/cookies');
+
+exports.webLogin = async (req, res) => {
+  try {
+    const { token, refreshToken, user } = await authService.login(req.body);
+    setWebSessionCookies(res, { token, refreshToken });
+    res.json({ user });
+  } catch (err) {
+    sendError(res, err);
+  }
+};
+
+exports.webRefresh = async (req, res) => {
+  try {
+    const refreshToken = req.cookies?.refresh_token;
+    if (!refreshToken) return res.status(401).json({ error: 'Not signed in' });
+    const tokens = await authService.refresh(refreshToken);
+    setWebSessionCookies(res, tokens);
+    res.json({ ok: true });
+  } catch (err) {
+    clearWebSessionCookies(res);
+    sendError(res, err);
+  }
+};
+
+exports.webLogout = async (req, res) => {
+  try {
+    const token = req.cookies?.token;
+    if (token && req.user) await authService.logout(req.user.id, token);
+  } catch (err) {
+    console.error('Web logout error:', err.message);
+  }
+  clearWebSessionCookies(res);
+  res.json({ message: 'Logged out successfully' });
+};
