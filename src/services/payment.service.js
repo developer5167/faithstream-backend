@@ -16,50 +16,76 @@ class PaymentService {
       amount: amountPaise,
       currency: 'INR',
       receipt: `rcpt_${advertiserId.substring(0, 8)}_${Date.now()}`,
+      // Checked again when the payment is verified
+      notes: { advertiser_id: advertiserId, purpose: 'ad_wallet_deposit' },
     };
 
     const order = await this.razorpay.orders.create(options);
     return order;
   }
 
-  async verifyAndRecordDeposit(advertiserId, amountInr, paymentId, orderId, signature) {
-    // 1. Verify Signature
-    const body = orderId + "|" + paymentId;
-    const expectedSignature = crypto
-      .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET || 'dummy_secret')
-      .update(body.toString())
-      .digest("hex");
+  /**
+   * Credits an advertiser's wallet for a Razorpay payment.
+   *
+   * Everything that decides the credited amount comes from Razorpay, never
+   * from the client: the payment must be captured, belong to this order, and
+   * the order must have been created for this advertiser. Each payment id can
+   * be credited once (unique index on wallet_transactions.reference_id for
+   * deposits); a repeated call returns the current balance without crediting.
+   */
+  async verifyAndRecordDeposit(advertiserId, paymentId, orderId, signature) {
+    const secret = process.env.RAZORPAY_KEY_SECRET;
+    if (!secret) throw new Error('Razorpay is not configured');
 
-    if (expectedSignature !== signature) {
-      throw new Error("Invalid payment signature");
-    }
+    // 1. Signature proves the (order, payment) pair came from Razorpay checkout
+    const expected = crypto.createHmac('sha256', secret).update(`${orderId}|${paymentId}`).digest('hex');
+    const valid = typeof signature === 'string' && signature.length === expected.length &&
+      crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
+    if (!valid) throw new Error('Invalid payment signature');
 
-    // 2. Record Transaction & Update Wallet in a single DB Transaction
+    // 2. Ask Razorpay what was actually paid, and for whom
+    const [order, payment] = await Promise.all([
+      this.razorpay.orders.fetch(orderId),
+      this.razorpay.payments.fetch(paymentId),
+    ]);
+    if (order?.notes?.advertiser_id !== advertiserId) throw new Error('Order does not belong to this advertiser');
+    if (payment?.order_id !== orderId) throw new Error('Payment does not belong to this order');
+    if (payment.status !== 'captured') throw new Error(`Payment is not captured (status: ${payment.status})`);
+    if (payment.currency !== 'INR') throw new Error('Unexpected payment currency');
+
+    const amountInr = Number(payment.amount) / 100;
+
+    // 3. Record once and credit, atomically
     const client = await db.connect();
     try {
       await client.query('BEGIN');
 
-      // Add to wallet history
-      await client.query(
+      const inserted = await client.query(
         `INSERT INTO wallet_transactions (advertiser_id, amount, type, reference_id)
-         VALUES ($1, $2, 'DEPOSIT', $3)`,
+         VALUES ($1, $2, 'DEPOSIT', $3)
+         ON CONFLICT (reference_id) WHERE type = 'DEPOSIT' DO NOTHING
+         RETURNING id`,
         [advertiserId, amountInr, paymentId]
       );
 
-      // Add to balance
-      const res = await client.query(
-        `UPDATE advertisers 
-         SET wallet_balance = wallet_balance + $2 
-         WHERE id = $1 
-         RETURNING wallet_balance`,
-        [advertiserId, amountInr]
-      );
+      let res;
+      if (inserted.rowCount === 0) {
+        // Already credited (retry, double click, or replay)
+        res = await client.query(`SELECT wallet_balance FROM advertisers WHERE id = $1`, [advertiserId]);
+      } else {
+        res = await client.query(
+          `UPDATE advertisers
+           SET wallet_balance = wallet_balance + $2
+           WHERE id = $1
+           RETURNING wallet_balance`,
+          [advertiserId, amountInr]
+        );
+      }
 
       await client.query('COMMIT');
-      return res.rows[0];
-
+      return { ...res.rows[0], credited: inserted.rowCount === 1, amountInr };
     } catch (error) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       throw error;
     } finally {
       client.release();

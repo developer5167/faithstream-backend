@@ -18,15 +18,15 @@ exports.createOrder = async (req, res) => {
 
 exports.verifyDeposit = async (req, res) => {
   try {
-    const { amountInr, razorpayPaymentId, razorpayOrderId, razorpaySignature } = req.body;
+    // The amount is read from Razorpay; any amountInr sent by the client is ignored.
+    const { razorpayPaymentId, razorpayOrderId, razorpaySignature } = req.body;
 
-    if (!amountInr || !razorpayPaymentId || !razorpayOrderId || !razorpaySignature) {
+    if (!razorpayPaymentId || !razorpayOrderId || !razorpaySignature) {
       return res.status(400).json({ error: 'Missing payment details' });
     }
 
     const result = await paymentService.verifyAndRecordDeposit(
       req.user.id,
-      amountInr,
       razorpayPaymentId,
       razorpayOrderId,
       razorpaySignature
