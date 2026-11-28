@@ -1,4 +1,6 @@
 const router  = require('express').Router();
+const { validate } = require('../middlewares/validate');
+const schemas = require('../validators/requests');
 const ctrl    = require('../controllers/subscription.controller');
 const auth    = require('../middlewares/auth.middleware');
 const admin   = require('../middlewares/admin.middleware');
@@ -8,7 +10,7 @@ const admin   = require('../middlewares/admin.middleware');
 router.post('/create-order',      auth, ctrl.createOrder);
 
 // Verify and activate after successful payment
-router.post('/verify-payment',    auth, ctrl.verifyPayment);
+router.post('/verify-payment', auth, validate(schemas.subscription.verifyPayment), ctrl.verifyPayment);
 
 // Create a Razorpay Payment Link (legacy)
 router.post('/create-link',       auth, ctrl.createPaymentLink);
@@ -50,8 +52,8 @@ router.get('/payment/cancel', (req, res) => {
 });
 
 // ── Admin routes ──────────────────────────────────────────────────────────────
-router.get('/admin',         auth, admin, ctrl.adminList);
-router.get('/admin/stats',   auth, admin, ctrl.adminStats);
-router.post('/admin/grant',  auth, admin, ctrl.adminGrant);
+router.get('/admin', auth, admin, validate(schemas.subscription.adminList), ctrl.adminList);
+router.get('/admin/stats', auth, admin, validate(schemas.subscription.adminStats), ctrl.adminStats);
+router.post('/admin/grant', auth, admin, validate(schemas.subscription.grant), ctrl.adminGrant);
 
 module.exports = router;

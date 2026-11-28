@@ -1,5 +1,7 @@
 const express = require('express');
 const router = express.Router();
+const { validate } = require('../middlewares/validate');
+const schemas = require('../validators/requests');
 const favoriteController = require('../controllers/favorite.controller');
 const authMiddleware = require('../middlewares/auth.middleware');
 
@@ -10,13 +12,13 @@ router.use(authMiddleware);
 router.get('/', favoriteController.getFavorites);
 
 // GET /favorites/:songId/check - Check if song is favorited
-router.get('/:songId/check', favoriteController.checkFavorite);
+router.get('/:songId/check', validate(schemas.favorite.songId), favoriteController.checkFavorite);
 
 // POST /favorites - Add to favorites
-router.post('/', favoriteController.addFavorite);
+router.post('/', validate(schemas.favorite.add), favoriteController.addFavorite);
 
 // DELETE /favorites/:songId - Remove from favorites
-router.delete('/:songId', favoriteController.removeFavorite);
+router.delete('/:songId', validate(schemas.favorite.songId), favoriteController.removeFavorite);
 
 // --- Artist Favorites Routes ---
 
@@ -24,13 +26,13 @@ router.delete('/:songId', favoriteController.removeFavorite);
 router.get('/artists', favoriteController.getFavoriteArtists);
 
 // GET /favorites/artist/:artistId/check - Check if artist is favorited
-router.get('/artist/:artistId/check', favoriteController.checkFavoriteArtist);
+router.get('/artist/:artistId/check', validate(schemas.favorite.artistId), favoriteController.checkFavoriteArtist);
 
 // POST /favorites/artist/:artistId - Add artist to favorites
-router.post('/artist/:artistId', favoriteController.addFavoriteArtist);
+router.post('/artist/:artistId', validate(schemas.favorite.artistId), favoriteController.addFavoriteArtist);
 
 // DELETE /favorites/artist/:artistId - Remove artist from favorites
-router.delete('/artist/:artistId', favoriteController.removeFavoriteArtist);
+router.delete('/artist/:artistId', validate(schemas.favorite.artistId), favoriteController.removeFavoriteArtist);
 
 // --- Album Favorites Routes ---
 
@@ -38,12 +40,12 @@ router.delete('/artist/:artistId', favoriteController.removeFavoriteArtist);
 router.get('/albums', favoriteController.getFavoriteAlbums);
 
 // GET /favorites/album/:albumId/check - Check if album is favorited
-router.get('/album/:albumId/check', favoriteController.checkFavoriteAlbum);
+router.get('/album/:albumId/check', validate(schemas.favorite.albumId), favoriteController.checkFavoriteAlbum);
 
 // POST /favorites/album/:albumId - Add album to favorites
-router.post('/album/:albumId', favoriteController.addFavoriteAlbum);
+router.post('/album/:albumId', validate(schemas.favorite.albumId), favoriteController.addFavoriteAlbum);
 
 // DELETE /favorites/album/:albumId - Remove album from favorites
-router.delete('/album/:albumId', favoriteController.removeFavoriteAlbum);
+router.delete('/album/:albumId', validate(schemas.favorite.albumId), favoriteController.removeFavoriteAlbum);
 
 module.exports = router;

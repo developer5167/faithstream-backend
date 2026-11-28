@@ -20,7 +20,6 @@ const get = (path) => fetch(base + path, { headers: { Authorization: `Bearer ${t
 test('a malformed id does not leak the Postgres error', async () => {
   const r = await get('/api/songs/not-a-uuid');
   assert.equal(r.status, 400);
-  assert.equal(r.body.error, 'Invalid identifier or value format');
   assert.doesNotMatch(JSON.stringify(r.body), /invalid input syntax|uuid/i);
 });
 

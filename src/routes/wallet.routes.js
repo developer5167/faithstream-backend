@@ -1,4 +1,6 @@
 const router = require('express').Router();
+const { validate } = require('../middlewares/validate');
+const schemas = require('../validators/requests');
 const controller = require('../controllers/wallet.controller');
 const advertiserAuthMiddleware = require('../middlewares/advertiser_auth.middleware');
 
@@ -9,7 +11,7 @@ router.get('/config', (req, res) => {
 });
 
 router.get('/', controller.getWalletDetails);
-router.post('/deposit/order', controller.createOrder);
-router.post('/deposit/verify', controller.verifyDeposit);
+router.post('/deposit/order', validate(schemas.wallet.depositOrder), controller.createOrder);
+router.post('/deposit/verify', validate(schemas.wallet.depositVerify), controller.verifyDeposit);
 
 module.exports = router;

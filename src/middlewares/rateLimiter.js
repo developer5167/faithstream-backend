@@ -2,8 +2,12 @@ const rateLimit = require("express-rate-limit");
 const { RedisStore } = require("rate-limit-redis");
 const redisClient = require("../config/redis");
 
-const createRedisStore = () => {
+// Each limiter needs its own key prefix. With the default ("rl:") every
+// limiter shares one counter per IP, so ordinary browsing used up the
+// 5-per-5-minutes login budget and the 10-per-minute upload budget.
+const createRedisStore = (name) => {
   return new RedisStore({
+    prefix: `rl:${name}:`,
     sendCommand: (...args) => redisClient.sendCommand(args),
   });
 };
@@ -15,7 +19,7 @@ exports.strictLimiter = rateLimit({
   message: { error: "Too many sensitive requests from this IP, please try again after 5 minutes" },
   standardHeaders: true,
   legacyHeaders: false,
-  store: createRedisStore(),
+  store: createRedisStore('strict'),
 });
 
 // Medium: For Uploads (Images/Songs)
@@ -25,7 +29,7 @@ exports.uploadLimiter = rateLimit({
   message: { error: "Too many uploads from this IP, please try again after a minute" },
   standardHeaders: true,
   legacyHeaders: false,
-  store: createRedisStore(),
+  store: createRedisStore('upload'),
 });
 
 // Loose: For High-Traffic Streams & Feed Data (100 req/min)
@@ -35,7 +39,7 @@ exports.looseLimiter = rateLimit({
   message: { error: "Streaming rate limit exceeded, please slow down" },
   standardHeaders: true,
   legacyHeaders: false,
-  store: createRedisStore(),
+  store: createRedisStore('loose'),
 });
 
 // Content: For song/album/playlist browsing — generous enough that real users never hit it
@@ -47,7 +51,7 @@ exports.contentLimiter = rateLimit({
   message: { error: "Too many requests, please slow down" },
   standardHeaders: true,
   legacyHeaders: false,
-  store: createRedisStore(),
+  store: createRedisStore('content'),
 });
 
 // Admin: For the admin panel — stricter to slow down enumeration attacks
@@ -58,5 +62,5 @@ exports.adminLimiter = rateLimit({
   message: { error: "Admin rate limit exceeded, please try again shortly" },
   standardHeaders: true,
   legacyHeaders: false,
-  store: createRedisStore(),
+  store: createRedisStore('admin'),
 });

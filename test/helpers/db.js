@@ -12,7 +12,8 @@ if (/prod|supabase|amazonaws/i.test(process.env.TEST_DATABASE_URL)) {
 }
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.DB_SSL = process.env.DB_SSL || 'disable';
-process.env.REDIS_URL = process.env.TEST_REDIS_URL || process.env.REDIS_URL || 'redis://localhost:56379';
+// Separate Redis database so tests never share rate-limit or cache keys with a dev stack.
+process.env.REDIS_URL = process.env.TEST_REDIS_URL || 'redis://localhost:56379/15';
 
 const db = require('../../src/config/db');
 const redis = require('../../src/config/redis');

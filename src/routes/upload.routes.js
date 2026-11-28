@@ -1,4 +1,6 @@
 const router = require('express').Router();
+const { validate } = require('../middlewares/validate');
+const schemas = require('../validators/requests');
 const controller = require('../controllers/upload.controller');
 const auth = require('../middlewares/auth.middleware');
 const advertiserAuth = require('../middlewares/advertiser_auth.middleware');
@@ -37,7 +39,7 @@ router.post('/presigned-url', uploadLimiter, async (req, res, next) => {
     } catch (e) {
         return res.status(401).json({ error: 'Invalid or expired token' });
     }
-}, controller.getPresignedUrl);
+}, validate(schemas.upload.presign), controller.getPresignedUrl);
 
 module.exports = router;
 

@@ -1,4 +1,6 @@
 const router     = require('express').Router();
+const { validate } = require('../middlewares/validate');
+const schemas = require('../validators/requests');
 const controller = require('../controllers/payout.controller');
 const auth       = require('../middlewares/auth.middleware');
 const artist     = require('../middlewares/artist.middleware');
@@ -12,10 +14,10 @@ router.get('/earnings', auth, artist, controller.getEarnings);
 router.get('/bank-details', auth, artist, controller.getBankDetails);
 
 // POST /api/payouts/bank-details     — save / update bank / UPI info
-router.post('/bank-details', auth, artist, controller.saveBankDetails);
+router.post('/bank-details', auth, artist, validate(schemas.payout.bankDetails), controller.saveBankDetails);
 
 // POST /api/payouts/withdraw         — create a withdrawal request
-router.post('/withdraw', auth, artist, controller.requestWithdrawal);
+router.post('/withdraw', auth, artist, validate(schemas.payout.withdraw), controller.requestWithdrawal);
 
 // GET  /api/payouts/requests         — artist's own payout request history
 router.get('/requests', auth, artist, controller.getMyPayoutRequests);
