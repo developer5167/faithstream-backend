@@ -29,6 +29,9 @@ const schema = z
     DATABASE_URL: nonEmpty.optional(),
     DB_HOST: nonEmpty.optional(),
     DB_NAME: nonEmpty.optional(),
+    DB_SSL: z.enum(['disable', 'require']).optional(),
+    DB_SSL_CA_FILE: nonEmpty.optional(),
+    DB_SSL_CA: nonEmpty.optional(),
     REDIS_URL: nonEmpty,
 
     AWS_REGION: prodOnly,
@@ -50,6 +53,14 @@ const schema = z
   .refine((env) => env.DATABASE_URL || (env.DB_HOST && env.DB_NAME), {
     message: 'set DATABASE_URL, or DB_HOST and DB_NAME',
     path: ['DATABASE_URL'],
+  })
+  .refine((env) => !isProd || env.DB_SSL !== 'disable', {
+    message: 'DB_SSL=disable is not allowed in production',
+    path: ['DB_SSL'],
+  })
+  .refine((env) => !isProd || env.DB_SSL_CA_FILE || env.DB_SSL_CA, {
+    message: 'set DB_SSL_CA_FILE (path) or DB_SSL_CA (base64) to the database CA certificate so TLS can be verified',
+    path: ['DB_SSL_CA'],
   });
 
 // Not fatal, but worth knowing about at startup.

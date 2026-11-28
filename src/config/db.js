@@ -1,22 +1,19 @@
 const { Pool } = require('pg');
 require('./env');
 
-// DB_SSL=disable for local/CI databases without SSL. Default keeps SSL on.
-// TODO(phase 2): verify the server certificate (rejectUnauthorized: true + CA).
-const ssl = process.env.DB_SSL === 'disable' ? false : { rejectUnauthorized: false };
+// TLS for both connection styles (see config/dbSsl.js). Before, the DB_*
+// branch had no ssl option at all, so production connected unencrypted.
+const ssl = require('./dbSsl').pgSsl();
 
 const poolConfig = process.env.DATABASE_URL
-  ? {
-      connectionString: process.env.DATABASE_URL,
-      // Supabase external connections usually require SSL
-      ssl,
-    }
+  ? { connectionString: process.env.DATABASE_URL, ssl }
   : {
       host: process.env.DB_HOST,
       port: process.env.DB_PORT,
       user: process.env.DB_USER,
       password: process.env.DB_PASSWORD,
       database: process.env.DB_NAME,
+      ssl,
     };
 
 const pool = new Pool(poolConfig);

@@ -26,6 +26,18 @@ REDIS_URL=redis://localhost:56379 PORT=9000 JWT_SECRET=dev npm run dev
 refuses to start if one is missing; `npm run check-env` runs the same check
 without starting. `.env.example` lists them all.
 
+### Database TLS (production)
+Production must verify the database certificate. Supabase signs with its own
+CA: Dashboard → Database → SSL Configuration → *Download certificate*
+(`prod-ca-2021.crt`). Then set **one** of:
+
+```sh
+DB_SSL_CA_FILE=/etc/secrets/prod-ca-2021.crt          # a path
+DB_SSL_CA=$(base64 -i prod-ca-2021.crt | tr -d '\n')  # or the file, base64
+```
+Without it the server refuses to start in production. `DB_SSL=disable` is only
+for local/CI databases and is refused in production.
+
 ## Database migrations
 Schema changes go through `migrations/` only. Never change the schema by hand.
 

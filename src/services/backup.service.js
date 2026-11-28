@@ -76,24 +76,22 @@ function runBackup() {
     const dbPort = process.env.DB_PORT;
     const dbName = process.env.DB_NAME;
     const dbPassword = process.env.DB_PASSWORD;
-    const pgSslMode = (dbHost === 'localhost' || dbHost === '127.0.0.1') ? 'disable' : 'require';
-
     logger.info(`[BackupService] Starting database backup: ${fileName} targeting host ${dbHost}`);
 
-    // Construct URL-Encoded URI for Supavisor Pooler SNI requirements
-    // This avoids shell interpolation bugs with special characters in the password.
-    const encodedPassword = encodeURIComponent(dbPassword);
-    const dbUri = `postgresql://${dbUser}:${encodedPassword}@${dbHost}:${dbPort}/${dbName}?sslmode=${pgSslMode}`;
-
+    // Credentials go in the environment, not the command line: arguments are
+    // visible to every process on the machine (ps). TLS is verified when a CA
+    // is configured (see config/dbSsl.js).
     const { spawn } = require('child_process');
-
-    const dumpProcess = spawn('pg_dump', [
-      '-F', 'c',
-      '-d', dbUri,
-      '-f', filePath
-    ], {
-      // Pass clean environment, avoiding PGPASSWORD overriding connection string
-      env: { ...process.env, PGPASSWORD: undefined }
+    const dumpProcess = spawn('pg_dump', ['-F', 'c', '-f', filePath], {
+      env: {
+        ...process.env,
+        PGHOST: dbHost,
+        PGPORT: String(dbPort || 5432),
+        PGUSER: dbUser,
+        PGPASSWORD: dbPassword,
+        PGDATABASE: dbName,
+        ...require('../config/dbSsl').libpqEnv(),
+      },
     });
 
     let stderrData = '';

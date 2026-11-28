@@ -16,7 +16,7 @@ const prodFull = {
   AWS_REGION: 'r', AWS_BUCKET: 'b', AWS_ACCESS_KEY: 'k', AWS_SECRET_KEY: 's',
   RAZORPAY_KEY_ID: 'i', RAZORPAY_KEY_SECRET: 's', RAZORPAY_WEBHOOK_SECRET: 'w',
   SMTP_HOST: 'h', SMTP_PORT: '587', SMTP_USER: 'u', SMTP_PASS: 'p',
-  FIREBASE_SERVICE_ACCOUNT_PATH: '/f.json', TRUSTED_PROXY_IP: '10.0.0.1',
+  FIREBASE_SERVICE_ACCOUNT_PATH: '/f.json', TRUSTED_PROXY_IP: '10.0.0.1', DB_SSL_CA: 'LS0tLS1CRUdJTg==',
   RAZORPAY_X_KEY_ID: 'x', RAZORPAY_X_KEY_SECRET: 'x', RAZORPAY_X_ACCOUNT_NUMBER: 'x',
 };
 
@@ -44,4 +44,10 @@ test('production warns, but starts, without the proxy IP', () => {
   const { warnings } = load('production')(env);
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /TRUSTED_PROXY_IP/);
+});
+
+test('production requires a verifiable database TLS setup', () => {
+  const { DB_SSL_CA, ...noCa } = prodFull;
+  assert.throws(() => load('production')(noCa), /DB_SSL_CA/);
+  assert.throws(() => load('production')({ ...prodFull, DB_SSL: 'disable' }), /not allowed in production/);
 });
