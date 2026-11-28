@@ -51,9 +51,12 @@ class UserService {
 
     const anonymizedSuffix = crypto.randomBytes(4).toString('hex');
 
-    await db.query('BEGIN');
+    // A transaction must run on ONE connection: pool.query() may hand each
+    // statement to a different client, which silently breaks BEGIN/COMMIT.
+    const client = await db.connect();
     try {
-      await db.query(
+      await client.query('BEGIN');
+      await client.query(
         `UPDATE users
          SET
            name            = $1,
@@ -73,15 +76,17 @@ class UserService {
       );
 
       // Cancel any active subscriptions
-      await db.query(
+      await client.query(
         `UPDATE subscriptions SET status = 'CANCELLED', updated_at = NOW() WHERE user_id = $1 AND status = 'ACTIVE'`,
         [userId]
       );
-      
-      await db.query('COMMIT');
+
+      await client.query('COMMIT');
     } catch (dbError) {
-      await db.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       throw dbError;
+    } finally {
+      client.release();
     }
 
     try {

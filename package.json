@@ -8,7 +8,11 @@
     "backup:dev": "NODE_ENV=development node -r dotenv/config -e \"require('./src/services/backup.service').runBackup().then(() => console.log('✅ Local Backup Finished')).catch(console.error)\"",
     "backup:prod": "NODE_ENV=production node -r dotenv/config -e \"require('./src/services/backup.service').runBackup().then(() => console.log('✅ AWS S3 Backup Finished')).catch(console.error)\"",
     "restore:dev": "NODE_ENV=development node scripts/restore-backup.js",
-    "restore:prod": "NODE_ENV=production node scripts/restore-from-s3.js"
+    "restore:prod": "NODE_ENV=production node scripts/restore-from-s3.js",
+    "migrate": "node scripts/migrate.js",
+    "check-env": "node -e \"require('./src/config/env');const {warnings}=require('./src/config/validateEnv').validateEnv();warnings.forEach(w=>console.warn('WARNING: '+w));console.log('Environment OK')\"",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
+    "test:db": "sh scripts/test-db.sh"
   },
   "name": "faithstream-backend",
   "version": "1.0.0",
@@ -40,7 +44,8 @@
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.3",
     "node-cron": "^4.2.1",
-    "nodemailer": "^8.0.1",
+    "node-pg-migrate": "^8.0.4",
+    "nodemailer": "^10.6.1",
     "nodemon": "^3.1.11",
     "pg": "^8.17.2",
     "postgres": "^3.4.9",
@@ -49,6 +54,10 @@
     "redis": "^5.11.0",
     "uuid": "^13.0.0",
     "winston": "^3.19.0",
-    "winston-daily-rotate-file": "^5.0.0"
+    "winston-daily-rotate-file": "^5.0.0",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">=20.11"
   }
 }

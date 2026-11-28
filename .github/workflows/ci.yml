@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: faithstream
+          POSTGRES_PASSWORD: faithstream
+          POSTGRES_DB: faithstream_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U faithstream" --health-interval 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://faithstream:faithstream@localhost:5432/faithstream_test
+      TEST_REDIS_URL: redis://localhost:6379
+      DB_SSL: disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Syntax check
+        run: find src scripts -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Migrations apply cleanly to an empty database
+        run: DATABASE_URL=$TEST_DATABASE_URL npm run migrate -- up
+      - name: Migrations roll back and re-apply
+        run: |
+          DATABASE_URL=$TEST_DATABASE_URL npm run migrate -- down
+          DATABASE_URL=$TEST_DATABASE_URL npm run migrate -- up
+      - run: npm test
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: No high or critical vulnerabilities in production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: API image builds
+        run: docker build -t faithstream-api .
+      - name: ffmpeg worker image builds
+        run: docker build -f Dockerfile.ffmpeg -t faithstream-ffmpeg .

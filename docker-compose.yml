@@ -1,0 +1,63 @@
+# Local development stack.
+#   docker compose up -d            Postgres + Redis + API (runs migrations first)
+#   docker compose --profile ffmpeg up -d   also start the HLS worker (needs AWS vars)
+#
+# Values here are for local use only. Put real keys in .env.dev (see .env.example);
+# variables already set by compose take precedence over .env.dev.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: faithstream
+      POSTGRES_PASSWORD: faithstream
+      POSTGRES_DB: faithstream_dev
+    ports: ["${FS_DB_PORT:-55432}:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U faithstream -d faithstream_dev"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports: ["${FS_REDIS_PORT:-56379}:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build: .
+    command: sh -c "npm run migrate -- up && node src/server.js"
+    env_file:
+      - path: .env.dev
+        required: false
+    environment:
+      NODE_ENV: development
+      PORT: 9000
+      DATABASE_URL: postgres://faithstream:faithstream@db:5432/faithstream_dev
+      DB_SSL: disable
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: local-dev-only-secret-change-me
+    ports: ["${FS_API_PORT:-9000}:9000"]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  ffmpeg-worker:
+    profiles: [ffmpeg]
+    build: { context: ., dockerfile: Dockerfile.ffmpeg }
+    env_file:
+      - path: .env.dev
+        required: false
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://faithstream:faithstream@db:5432/faithstream_dev
+      DB_SSL: disable
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+volumes:
+  pgdata:

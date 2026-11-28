@@ -1,4 +1,15 @@
 require('./config/env');
+const { validateEnv } = require('./config/validateEnv');
+
+// Fail fast on bad config, before connecting to anything.
+try {
+  const { warnings } = validateEnv();
+  warnings.forEach((w) => console.warn(`[Config] WARNING: ${w}`));
+} catch (err) {
+  console.error(`[Config] ${err.message}`);
+  process.exit(1);
+}
+
 const app = require('./app');
 const logger = require('./config/logger');
 

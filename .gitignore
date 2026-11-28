@@ -1,8 +1,6 @@
 /node_modules
 .env
 .DS_Store
-/migrations
-/README.md
 .env.dev
 .env.production
 .env*
@@ -12,3 +10,9 @@
 *.dump
 *.backup
 *.sql.gz
+service-account*.json
+!.env.example
+/logs
+logfile
+*.log
+tmp_hls
