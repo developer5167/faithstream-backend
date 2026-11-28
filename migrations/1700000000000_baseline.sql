@@ -1,6 +1,7 @@
 -- Up Migration
--- Baseline: production schema as of the 2026-03-23 dump (faithstream_db).
--- Production already has these objects; mark this as applied there with:
+-- Baseline: schema of faithstream_db as of the 2026-04-27 dump.
+-- Databases that already have these tables (production) must mark this
+-- as applied instead of running it:
 --   npm run migrate -- up 1 --fake
 
 --
@@ -159,6 +160,16 @@ CREATE TABLE public.albums (
     status character varying(20) DEFAULT 'DRAFT'::character varying,
     created_at timestamp without time zone DEFAULT now(),
     published_at timestamp without time zone
+);
+
+--
+-- Name: app_configs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_configs (
+    key character varying(100) NOT NULL,
+    value jsonb DEFAULT '{}'::jsonb NOT NULL,
+    updated_at timestamp with time zone DEFAULT now()
 );
 
 --
@@ -727,8 +738,22 @@ CREATE TABLE public.users (
     bio character varying DEFAULT 'Im a software engineer'::character varying,
     profile_pic_url character varying DEFAULT 'https://placehold.co/400x400/png'::character varying,
     copyright_strikes integer DEFAULT 0,
-    is_blocked boolean DEFAULT false
+    is_blocked boolean DEFAULT false,
+    is_deleted boolean DEFAULT false NOT NULL,
+    deleted_at timestamp with time zone
 );
+
+--
+-- Name: COLUMN users.is_deleted; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.users.is_deleted IS 'Soft-delete flag. When TRUE, user PII is anonymized. Set by the DELETE /api/users/profile endpoint.';
+
+--
+-- Name: COLUMN users.deleted_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.users.deleted_at IS 'Timestamp when the user requested account deletion.';
 
 --
 -- Name: wallet_transactions; Type: TABLE; Schema: public; Owner: -
@@ -889,6 +914,13 @@ ALTER TABLE ONLY public.advertisers
 
 ALTER TABLE ONLY public.albums
     ADD CONSTRAINT albums_pkey PRIMARY KEY (id);
+
+--
+-- Name: app_configs app_configs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_configs
+    ADD CONSTRAINT app_configs_pkey PRIMARY KEY (key);
 
 --
 -- Name: artist_bank_details artist_bank_details_artist_user_id_key; Type: CONSTRAINT; Schema: public; Owner: -
@@ -1300,6 +1332,12 @@ CREATE INDEX idx_user_follows_artist_id ON public.user_follows USING btree (arti
 --
 
 CREATE INDEX idx_user_follows_follower_id ON public.user_follows USING btree (follower_user_id);
+
+--
+-- Name: idx_users_is_deleted; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_users_is_deleted ON public.users USING btree (is_deleted) WHERE (is_deleted = false);
 
 --
 -- Name: idx_wallet_tx_ad; Type: INDEX; Schema: public; Owner: -
