@@ -1,27 +1,57 @@
-const AWS = require('aws-sdk');
+const fs = require('fs');
+const { pipeline } = require('stream/promises');
+const {
+  S3Client,
+  GetObjectCommand,
+  PutObjectCommand,
+  DeleteObjectCommand,
+  ListObjectsV2Command,
+} = require('@aws-sdk/client-s3');
+const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
+const { createPresignedPost } = require('@aws-sdk/s3-presigned-post');
 require('../config/env');
 
-const s3 = new AWS.S3({
-  region: process.env.AWS_REGION,
-  accessKeyId: process.env.AWS_ACCESS_KEY,
-  secretAccessKey: process.env.AWS_SECRET_KEY,
-});
-
-exports.getSignedUrl = (key) => {
-  return s3.getSignedUrl('getObject', {
-    Bucket: process.env.AWS_BUCKET,
-    Key: key,
-    Expires: 60 * 60 * 24, // 24 hours (Allows gapless Flutter playback queues without expiring)
-  });
+// AWS SDK v3 (v2 reached end of support in September 2025).
+// Created on first use so tests can set AWS_* before anything connects.
+let client;
+const s3 = () => {
+  if (!client) {
+    client = new S3Client({
+      region: process.env.AWS_REGION,
+      credentials: process.env.AWS_ACCESS_KEY
+        ? { accessKeyId: process.env.AWS_ACCESS_KEY, secretAccessKey: process.env.AWS_SECRET_KEY }
+        : undefined, // fall back to the default chain (instance role, env, profile)
+    });
+  }
+  return client;
 };
+const bucket = () => process.env.AWS_BUCKET;
+
+/** Time-limited GET URL. 24 h so a queued Flutter playlist doesn't expire mid-queue. */
+exports.getSignedUrl = (key, expiresIn = 60 * 60 * 24) =>
+  getSignedUrl(s3(), new GetObjectCommand({ Bucket: bucket(), Key: key }), { expiresIn });
 
 exports.getObjectAsString = async (key) => {
-  const params = {
-    Bucket: process.env.AWS_BUCKET,
+  const data = await s3().send(new GetObjectCommand({ Bucket: bucket(), Key: key }));
+  return data.Body.transformToString('utf-8');
+};
+
+/** Stream an object to a local file. */
+exports.downloadToFile = async (key, localPath) => {
+  const data = await s3().send(new GetObjectCommand({ Bucket: bucket(), Key: key }));
+  await pipeline(data.Body, fs.createWriteStream(localPath));
+};
+
+/** Upload a local file (streamed; S3 needs the length up front). */
+exports.uploadFile = async (localPath, key, contentType) => {
+  await s3().send(new PutObjectCommand({
+    Bucket: bucket(),
     Key: key,
-  };
-  const data = await s3.getObject(params).promise();
-  return data.Body.toString('utf-8');
+    Body: fs.createReadStream(localPath),
+    ContentLength: fs.statSync(localPath).size,
+    ContentType: contentType,
+  }));
+  return key;
 };
 
 const envPrefix = () => (process.env.NODE_ENV === 'development' ? 'development' : 'live');
@@ -46,13 +76,23 @@ exports.keyFromUrl = (url) => {
 
 exports.publicUrlForKey = (key) => `${bucketUrlBase()}${key}`;
 
+/**
+ * Songs store either a full bucket URL or a bare key. Returns the key, or
+ * null for a URL that isn't in our bucket.
+ */
+exports.toKey = (urlOrKey) => {
+  if (typeof urlOrKey !== 'string' || !urlOrKey) return null;
+  if (/^https?:\/\//i.test(urlOrKey)) return exports.keyFromUrl(urlOrKey);
+  return urlOrKey;
+};
+
 /** Delete a media object by key. Non-media keys are refused, not deleted. */
 exports.deleteMediaKey = async (key) => {
   if (!exports.isMediaKey(key)) {
     console.warn(`[S3 Util] Refusing to delete non-media key: ${key}`);
     return false;
   }
-  await s3.deleteObject({ Bucket: process.env.AWS_BUCKET, Key: key }).promise();
+  await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
   return true;
 };
 
@@ -83,11 +123,11 @@ exports.deleteFromS3ByUrl = async (url) => {
  * first, then the file as the last field named "file".
  */
 exports.getPresignedPost = (key, contentType, maxBytes, expiresSeconds = 300) =>
-  s3.createPresignedPost({
-    Bucket: process.env.AWS_BUCKET,
+  createPresignedPost(s3(), {
+    Bucket: bucket(),
+    Key: key, // also added to the policy as an exact-match condition
     Expires: expiresSeconds,
     Fields: {
-      key,
       'Content-Type': contentType,
       'Content-Disposition': 'inline',
     },
@@ -139,8 +179,8 @@ exports.generateS3Key = ({ uploadType, userId, resourceId, fileName, userRole })
       break;
     
     case "artist_selfie_video":
-      // {env}/profiles/artist/{userId}/selfie_videos/selfie_video_{timestamp}.{ext}
-      keyPath = `profiles/artist/${userId}/selfie_videos/selfie_video_{timestamp}.${fileExtension}`;
+      // {env}/profiles/artist/{userId}/selfie_videos/selfie_video_${timestamp}.{ext}
+      keyPath = `profiles/artist/${userId}/selfie_videos/selfie_video_${timestamp}.${fileExtension}`;
       break;
     
     case "user_profile":
@@ -179,32 +219,15 @@ exports.generateS3Key = ({ uploadType, userId, resourceId, fileName, userRole })
  * @param {string} fileName - Name of the file
  * @returns {Promise<string>} - The S3 key of the uploaded backup
  */
-exports.uploadDatabaseBackup = async (filePath, fileName) => {
-  const fs = require('fs');
-  const key = `backups/production/${fileName}`;
-  const fileStream = fs.createReadStream(filePath);
-
-  const uploadParams = {
-    Bucket: process.env.AWS_BUCKET,
-    Key: key,
-    Body: fileStream,
-  };
-
-  await s3.upload(uploadParams).promise();
-  return key;
-};
+exports.uploadDatabaseBackup = (filePath, fileName) =>
+  exports.uploadFile(filePath, `backups/production/${fileName}`, 'application/octet-stream');
 
 /**
  * List all available database backups in S3
  * @returns {Promise<Array>} - Array of backup objects containing Key and LastModified
  */
 exports.listDatabaseBackups = async () => {
-  const params = {
-    Bucket: process.env.AWS_BUCKET,
-    Prefix: 'backups/production/',
-  };
-
-  const data = await s3.listObjectsV2(params).promise();
+  const data = await s3().send(new ListObjectsV2Command({ Bucket: bucket(), Prefix: 'backups/production/' }));
   // Sort descending (newest first)
   const sortedFiles = (data.Contents || [])
     .filter(obj => obj.Key.endsWith('.backup'))
@@ -219,27 +242,4 @@ exports.listDatabaseBackups = async () => {
  * @param {string} destinationPath - Local path to save the downloaded file
  * @returns {Promise<void>}
  */
-exports.downloadDatabaseBackup = (key, destinationPath) => {
-  return new Promise((resolve, reject) => {
-    const fs = require('fs');
-    const params = {
-      Bucket: process.env.AWS_BUCKET,
-      Key: key,
-    };
-
-    const fileStream = fs.createWriteStream(destinationPath);
-    const s3Stream = s3.getObject(params).createReadStream();
-
-    s3Stream.on('error', (err) => {
-      reject(err);
-    });
-
-    s3Stream.pipe(fileStream)
-      .on('error', (err) => {
-        reject(err);
-      })
-      .on('close', () => {
-        resolve();
-      });
-  });
-};
+exports.downloadDatabaseBackup = (key, destinationPath) => exports.downloadToFile(key, destinationPath);

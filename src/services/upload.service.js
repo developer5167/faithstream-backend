@@ -28,7 +28,7 @@ exports.MAX_UPLOAD_BYTES = MAX_UPLOAD_BYTES;
  * @param {string} params.userRole - Role of the user
  * @returns {Object} - Object containing upload URL and S3 key
  */
-exports.generatePresignedUrl = ({ fileName, contentType, uploadType, userId, resourceId, userRole }) => {
+exports.generatePresignedUrl = async ({ fileName, contentType, uploadType, userId, resourceId, userRole }) => {
   const fileExtension = fileName.split('.').pop().toLowerCase();
 
   // Validate file type for audio
@@ -69,10 +69,10 @@ exports.generatePresignedUrl = ({ fileName, contentType, uploadType, userId, res
 
   // Presigned POST: S3 itself enforces the size limit and content type.
   const maxBytes = MAX_UPLOAD_BYTES[uploadType] || DEFAULT_MAX_BYTES;
-  const upload = s3Util.getPresignedPost(s3Key, contentType, maxBytes);
+  const upload = await s3Util.getPresignedPost(s3Key, contentType, maxBytes);
 
   // Generate the public URL (without query params)
-  const publicUrl = `https://${process.env.AWS_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${s3Key}`;
+  const publicUrl = s3Util.publicUrlForKey(s3Key);
 
   return {
     upload,     // { url, fields }: POST multipart/form-data, file last

@@ -83,16 +83,8 @@ exports.getStreamUrl = async (songId, userId, sessionId) => {
      return `${appUrl}/api/stream/${song.id}/hls.m3u8?token=${token}`;
   }
 
-  let targetKey = song.audio_processed_url || song.audio_original_url;
+  const targetKey = s3Util.toKey(song.audio_processed_url || song.audio_original_url);
   if (!targetKey) throw new AppError('Song audio not found');
-  
-  // Extract key if it's a full URL
-  const bucketUrlBase = `https://${process.env.AWS_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/`;
-  if (targetKey.startsWith(bucketUrlBase)) {
-     targetKey = targetKey.replace(bucketUrlBase, '');
-  } else if (targetKey.includes('amazonaws.com/')) {
-     targetKey = targetKey.substring(targetKey.indexOf('amazonaws.com/') + 14);
-  }
 
   return s3Util.getSignedUrl(targetKey);
 };
@@ -108,12 +100,9 @@ exports.getHlsPlaylist = async (songId, userId) => {
   const lines = m3u8Raw.split('\n');
   const basePath = song.audio_processed_url.substring(0, song.audio_processed_url.lastIndexOf('/') + 1);
 
-  const signedLines = lines.map(line => {
-    if (line.trim().endsWith('.ts')) {
-       return s3Util.getSignedUrl(basePath + line.trim());
-    }
-    return line;
-  });
+  const signedLines = await Promise.all(lines.map((line) =>
+    line.trim().endsWith('.ts') ? s3Util.getSignedUrl(basePath + line.trim()) : line
+  ));
 
   return signedLines.join('\n');
 };

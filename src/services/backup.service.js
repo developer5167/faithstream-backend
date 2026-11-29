@@ -120,7 +120,7 @@ function runBackup() {
           
           finalMessage += `\n\nBackup was securely uploaded to AWS S3: ${s3Key}`;
           
-          const downloadUrl = s3Util.getSignedUrl(s3Key);
+          const downloadUrl = await s3Util.getSignedUrl(s3Key);
           finalMessage += `\nTemporary Direct Download Link (Valid for 24h):\n${downloadUrl}`;
           
           fs.unlinkSync(filePath);

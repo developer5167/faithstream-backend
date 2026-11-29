@@ -102,7 +102,7 @@ exports.getPresignedUrl = async (req, res) => {
     }
 
     // Generate presigned URL
-    const result = uploadService.generatePresignedUrl({
+    const result = await uploadService.generatePresignedUrl({
       fileName,
       contentType,
       uploadType,
