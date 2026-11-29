@@ -1,7 +1,4 @@
 const uploadService = require('../services/upload.service');
-const mediaUploadRepo = require('../repositories/mediaUpload.repo');
-const albumRepo = require('../repositories/album.repo');
-const songRepo = require('../repositories/song.repo');
 const { publicMessage, statusOf } = require('../utils/errors');
 
 /**
@@ -79,27 +76,8 @@ exports.getPresignedUrl = async (req, res) => {
     const userId = req.user.id;
     const userRole = req.user.role;
 
-    // Helper to check if string is a valid UUID
-    const isValidUUID = (id) => /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id);
-
-    // IDOR check: verify ownership of resourceId
-    if (!req.user.is_admin) {
-      if (uploadType === 'album_cover') {
-        if (isValidUUID(resourceId)) {
-          const album = await albumRepo.findById(resourceId);
-          if (!album || album.artist_user_id !== userId) {
-            return res.status(403).json({ error: 'You do not have permission to upload to this album' });
-          }
-        }
-      } else if (uploadType === 'song_cover' || uploadType === 'song_audio') {
-        if (isValidUUID(resourceId)) {
-          const song = await songRepo.getSongById(resourceId);
-          if (!song || song.artist_user_id !== userId) {
-            return res.status(403).json({ error: 'You do not have permission to upload to this song' });
-          }
-        }
-      }
-    }
+    // IDOR check: the album/song being uploaded to must be the caller's
+    await uploadService.assertCanUploadTo({ uploadType, resourceId, userId, isAdmin: req.user.is_admin });
 
     // Generate presigned URL
     const result = await uploadService.generatePresignedUrl({
@@ -112,7 +90,7 @@ exports.getPresignedUrl = async (req, res) => {
     });
 
     // Record who this key was issued to; records may only reference their own uploads.
-    await mediaUploadRepo.record({
+    await uploadService.recordIssued({
       s3Key: result.s3Key,
       uploaderId: userId,
       uploaderType: req.user.type === 'advertiser' ? 'advertiser' : 'user',

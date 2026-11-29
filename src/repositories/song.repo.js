@@ -406,3 +406,21 @@ exports.findPotentialDuplicates = async () => {
   );
   return res.rows;
 };
+
+/** For the transcoder: the song's current original audio. */
+exports.getAudioSource = async (songId) => {
+  const { rows } = await db.query('SELECT id, audio_original_url FROM songs WHERE id = $1', [songId]);
+  return rows[0];
+};
+
+/**
+ * Point the song at its HLS playlist, but only if its audio is still the
+ * one that was transcoded. Returns false when it was replaced meanwhile.
+ */
+exports.setProcessedAudio = async (songId, playlistKey, sourceUrl) => {
+  const { rowCount } = await db.query(
+    'UPDATE songs SET audio_processed_url = $1 WHERE id = $2 AND audio_original_url = $3',
+    [playlistKey, songId, sourceUrl]
+  );
+  return rowCount === 1;
+};

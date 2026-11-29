@@ -60,4 +60,12 @@ function requireOwnedMedia(fields, { loadCurrent, keyField } = {}) {
   };
 }
 
-module.exports = { requireOwnedMedia };
+/** loadCurrent functions for the routes that use requireOwnedMedia. */
+const current = {
+  song: (req) => require('../repositories/song.repo').getSongById(req.params.id),
+  album: (req) => require('../repositories/album.repo').findById(req.params.id),
+  artistProfile: (req) => require('../repositories/artist.repo').findByUserId(req.user.id),
+  user: (req) => require('../repositories/user.repo').findById(req.user.id),
+};
+
+module.exports = { requireOwnedMedia, current };

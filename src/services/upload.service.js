@@ -1,4 +1,7 @@
 const s3Util = require('../utils/s3.util');
+const mediaUploadRepo = require('../repositories/mediaUpload.repo');
+const albumRepo = require('../repositories/album.repo');
+const songRepo = require('../repositories/song.repo');
 const { AppError } = require('../utils/errors');
 
 const MB = 1024 * 1024;
@@ -81,3 +84,28 @@ exports.generatePresignedUrl = async ({ fileName, contentType, uploadType, userI
     maxBytes,
   };
 };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Non-admins may only upload covers/audio for their own album or song.
+ * (A resourceId that isn't an id yet, e.g. before the album is saved, only
+ * names the folder; the key is still recorded as this user's upload.)
+ */
+exports.assertCanUploadTo = async ({ uploadType, resourceId, userId, isAdmin }) => {
+  if (isAdmin || !UUID.test(resourceId || '')) return;
+  if (uploadType === 'album_cover') {
+    const album = await albumRepo.findById(resourceId);
+    if (!album || album.artist_user_id !== userId) {
+      throw new AppError('You do not have permission to upload to this album', 403);
+    }
+  } else if (uploadType === 'song_cover' || uploadType === 'song_audio') {
+    const song = await songRepo.getSongById(resourceId);
+    if (!song || song.artist_user_id !== userId) {
+      throw new AppError('You do not have permission to upload to this song', 403);
+    }
+  }
+};
+
+/** Record who a key was issued to; records may only reference their own uploads. */
+exports.recordIssued = (upload) => mediaUploadRepo.record(upload);

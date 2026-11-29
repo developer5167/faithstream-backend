@@ -1,4 +1,3 @@
-const e = require('express');
 const db = require('../config/db');
 
 exports.createUser = async (name, email, hash) => {
@@ -83,4 +82,31 @@ exports.incrementCopyrightStrikes = async (userId) => {
   }
   
   return res.rows[0];
+};
+
+/** Account deletion: wipe personal data but keep the row (uploads, streams, payouts reference it). */
+exports.anonymize = async (client, userId, { name, email }) => {
+  await client.query(
+    `UPDATE users
+     SET name = $1, email = $2, phone = NULL, bio = NULL, profile_pic_url = NULL,
+         password_hash = NULL, is_deleted = TRUE, deleted_at = NOW()
+     WHERE id = $3`,
+    [name, email, userId]
+  );
+};
+
+exports.isAdmin = async (userId) => {
+  const { rows } = await db.query('SELECT is_admin FROM users WHERE id = $1', [userId]);
+  return rows[0]?.is_admin === true;
+};
+
+/** Profile fields the app shows on start-up. */
+exports.findAppProfile = async (userId) => {
+  const { rows } = await db.query(
+    `SELECT id, name, email, bio, profile_pic_url, artist_status, role,
+            is_admin, copyright_strikes, created_at
+     FROM users WHERE id = $1`,
+    [userId]
+  );
+  return rows[0];
 };

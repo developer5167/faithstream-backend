@@ -1,4 +1,6 @@
 const userRepo = require('../repositories/user.repo');
+const subscriptionRepo = require('../repositories/subscription.repo');
+const { withTransaction } = require('../repositories/tx');
 const { AppError } = require('../utils/errors');
 
 class UserService {
@@ -37,56 +39,23 @@ class UserService {
   async deleteUserAccount(userId) {
     // Anonymize the user's personal data (GDPR + App Store compliant soft delete).
     // We do NOT hard-delete to preserve uploads, streams, and relational integrity.
-    const db = require('../config/db');
     const crypto = require('crypto');
-    const redisClient = require('../config/redis');
-    
+
     // SAFEGUARD: Prevent Artists from Deleting Automatically
-    const userRes = await db.query('SELECT artist_status FROM users WHERE id = $1', [userId]);
-    if (userRes.rows.length === 0) throw new AppError('User not found');
-    if (userRes.rows[0].artist_status === 'APPROVED') {
+    const user = await userRepo.findById(userId);
+    if (!user) throw new AppError('User not found');
+    if (user.artist_status === 'APPROVED') {
       throw new AppError('Artists cannot delete accounts automatically. Please contact support to settle your pending royalties and manage your catalog.', 403);
     }
 
     const anonymizedSuffix = crypto.randomBytes(4).toString('hex');
-
-    // A transaction must run on ONE connection: pool.query() may hand each
-    // statement to a different client, which silently breaks BEGIN/COMMIT.
-    const client = await db.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query(
-        `UPDATE users
-         SET
-           name            = $1,
-           email           = $2,
-           phone           = NULL,
-           bio             = NULL,
-           profile_pic_url = NULL,
-           password_hash   = NULL,
-           is_deleted      = TRUE,
-           deleted_at      = NOW()
-         WHERE id = $3`,
-        [
-          `Deleted User ${anonymizedSuffix}`,
-          `deleted_${anonymizedSuffix}@faithstream.deleted`,
-          userId,
-        ]
-      );
-
-      // Cancel any active subscriptions
-      await client.query(
-        `UPDATE subscriptions SET status = 'CANCELLED', updated_at = NOW() WHERE user_id = $1 AND status = 'ACTIVE'`,
-        [userId]
-      );
-
-      await client.query('COMMIT');
-    } catch (dbError) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw dbError;
-    } finally {
-      client.release();
-    }
+    await withTransaction(async (client) => {
+      await userRepo.anonymize(client, userId, {
+        name: `Deleted User ${anonymizedSuffix}`,
+        email: `deleted_${anonymizedSuffix}@faithstream.deleted`,
+      });
+      await subscriptionRepo.cancelActive(client, userId);
+    });
 
     try {
       await require('./session.service').revokeAllSessions(userId);

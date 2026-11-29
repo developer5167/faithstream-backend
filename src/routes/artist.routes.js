@@ -1,11 +1,10 @@
 const router = require('express').Router();
 const { validate } = require('../middlewares/validate');
 const schemas = require('../validators/requests');
-const { requireOwnedMedia } = require('../middlewares/ownedMedia.middleware');
-const artistRepo = require('../repositories/artist.repo');
+const { requireOwnedMedia, current } = require('../middlewares/ownedMedia.middleware');
 
 const applicationMedia = requireOwnedMedia(['govt_id_url', 'selfie_video_url'], {
-  loadCurrent: (req) => artistRepo.findByUserId(req.user.id),
+  loadCurrent: current.artistProfile,
 });
 const artistController = require('../controllers/artist.controller');
 const auth = require('../middlewares/auth.middleware');

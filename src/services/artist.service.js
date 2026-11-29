@@ -5,7 +5,6 @@ const bcrypt = require('../utils/password.util');
 const jwt = require('../utils/jwt.util');
 const otpService = require('./otp.service');
 const notificationService = require('./notification.service');
-const db = require('../config/db');
 const { AppError } = require('../utils/errors');
 
 exports.requestArtist = async (userId, data) => {
@@ -22,8 +21,7 @@ exports.requestArtist = async (userId, data) => {
       }
       
       // If cooldown is over, reset the profile for a new request
-      await db.query(`DELETE FROM artist_profiles_supportings WHERE artist_id = $1`, [existing.id]);
-      await db.query(`DELETE FROM artist_profiles WHERE id = $1`, [existing.id]);
+      await artistRepo.deleteProfile(existing.id);
     } else {
       throw new AppError('Artist request already exists');
     }

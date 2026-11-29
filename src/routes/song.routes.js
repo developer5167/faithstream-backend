@@ -1,12 +1,11 @@
 const router = require('express').Router();
 const { validate } = require('../middlewares/validate');
 const schemas = require('../validators/requests');
-const { requireOwnedMedia } = require('../middlewares/ownedMedia.middleware');
-const songRepo = require('../repositories/song.repo');
+const { requireOwnedMedia, current } = require('../middlewares/ownedMedia.middleware');
 
 const songMedia = requireOwnedMedia(['audio_original_url', 'cover_image_url']);
 const songMediaUpdate = requireOwnedMedia(['audio_original_url', 'cover_image_url'], {
-  loadCurrent: (req) => songRepo.getSongById(req.params.id),
+  loadCurrent: current.song,
 });
 const controller = require('../controllers/song.controller');
 const auth = require('../middlewares/auth.middleware');

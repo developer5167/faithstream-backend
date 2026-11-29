@@ -1,5 +1,4 @@
 const paymentService = require('../services/payment.service');
-const db = require('../config/db');
 const { statusOf } = require('../utils/errors');
 
 exports.createOrder = async (req, res) => {
@@ -42,16 +41,7 @@ exports.verifyDeposit = async (req, res) => {
 
 exports.getWalletDetails = async (req, res) => {
   try {
-    const balanceRes = await db.query('SELECT wallet_balance FROM advertisers WHERE id = $1', [req.user.id]);
-    const txRes = await db.query(
-      `SELECT * FROM wallet_transactions WHERE advertiser_id = $1 ORDER BY created_at DESC LIMIT 50`,
-      [req.user.id]
-    );
-
-    res.json({
-      balance: balanceRes.rows[0].wallet_balance,
-      transactions: txRes.rows
-    });
+    res.json(await paymentService.getWallet(req.user.id));
   } catch (error) {
     console.error('Error fetching wallet:', error);
     res.status(statusOf(error, 500)).json({ error: 'Failed to fetch wallet details' });

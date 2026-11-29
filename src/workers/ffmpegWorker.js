@@ -14,6 +14,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { Worker } = require('bullmq');
 const pool = require('../config/db');
+const songRepo = require('../repositories/song.repo');
 const logger = require('../config/logger');
 const s3Util = require('../utils/s3.util');
 const { QUEUES, createConnection } = require('../queues');
@@ -46,8 +47,7 @@ function runFfmpeg(args) {
 
 async function transcode(job) {
   const { songId } = job.data;
-  const { rows } = await pool.query('SELECT id, audio_original_url FROM songs WHERE id = $1', [songId]);
-  const song = rows[0];
+  const song = await songRepo.getAudioSource(songId);
   if (!song || !song.audio_original_url) {
     logger.info(`[Transcode] Song ${songId} is gone or has no audio; nothing to do`);
     return { skipped: true };
@@ -82,11 +82,7 @@ async function transcode(job) {
     }
 
     const playlistKey = `${folder}/index.m3u8`;
-    const { rowCount } = await pool.query(
-      'UPDATE songs SET audio_processed_url = $1 WHERE id = $2 AND audio_original_url = $3',
-      [playlistKey, songId, song.audio_original_url]
-    );
-    if (rowCount === 0) {
+    if (!(await songRepo.setProcessedAudio(songId, playlistKey, song.audio_original_url))) {
       logger.info(`[Transcode] Song ${songId} audio changed during the job; result discarded`);
       return { discarded: true };
     }

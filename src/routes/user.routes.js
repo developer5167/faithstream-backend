@@ -1,11 +1,10 @@
 const router = require('express').Router();
 const { validate } = require('../middlewares/validate');
 const schemas = require('../validators/requests');
-const { requireOwnedMedia } = require('../middlewares/ownedMedia.middleware');
-const userRepo = require('../repositories/user.repo');
+const { requireOwnedMedia, current } = require('../middlewares/ownedMedia.middleware');
 
 const profileMedia = requireOwnedMedia(['profile_pic_url'], {
-  loadCurrent: (req) => userRepo.findById(req.user.id),
+  loadCurrent: current.user,
 });
 const userController = require('../controllers/user.controller');
 const auth = require('../middlewares/auth.middleware');

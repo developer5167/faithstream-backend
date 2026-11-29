@@ -1,6 +1,6 @@
 const os = require('os');
 const redisClient = require('../config/redis');
-const pool = require('../config/db');
+const streamRepo = require('../repositories/stream.repo');
 const logger = require('../config/logger');
 const { PLAYS_STREAM, PLAYS_GROUP } = require('../queues/plays');
 
@@ -22,12 +22,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Bad rows that won't succeed on retry: unknown song/user, bad value.
 const PERMANENT_PG_ERRORS = new Set(['23503', '22P02', '22003', '23502']);
 
-const INSERT_SQL = `
-  INSERT INTO streams (event_id, song_id, user_id, duration_seconds, played_at)
-  SELECT e, s, u, d, to_timestamp(t / 1000.0) AT TIME ZONE 'UTC'
-  FROM unnest($1::text[], $2::uuid[], $3::uuid[], $4::int[], $5::bigint[]) AS x(e, s, u, d, t)
-  ON CONFLICT (event_id) DO NOTHING`;
-
 function parseEntry({ id, message }) {
   const duration = Number(message.duration);
   const at = Number(message.at);
@@ -37,19 +31,7 @@ function parseEntry({ id, message }) {
   return { id, songId: message.songId, userId: message.userId, duration, at };
 }
 
-async function insertRows(rows) {
-  if (rows.length === 0) return 0;
-  const cols = [[], [], [], [], []];
-  for (const r of rows) {
-    cols[0].push(r.id);
-    cols[1].push(r.songId);
-    cols[2].push(r.userId);
-    cols[3].push(r.duration);
-    cols[4].push(r.at);
-  }
-  const { rowCount } = await pool.query(INSERT_SQL, cols);
-  return rowCount;
-}
+const insertRows = (rows) => streamRepo.insertPlays(rows);
 
 /**
  * Insert one batch of stream entries. Returns the entry ids that are done

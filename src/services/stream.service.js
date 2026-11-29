@@ -1,12 +1,12 @@
 const songRepo = require('../repositories/song.repo');
 const streamRepo = require('../repositories/stream.repo');
 const recentlyPlayedRepo = require('../repositories/recentlyPlayed.repo');
+const subscriptionRepo = require('../repositories/subscription.repo');
+const { recordCountedPlay } = require('../queues/plays');
 const s3Util = require('../utils/s3.util');
 const redisClient = require('../config/redis');
 const jwtUtil = require('../utils/jwt.util');
 const { AppError } = require('../utils/errors');
-
-const DEDUP_WINDOW_MS = 5000; // 5 seconds
 
 // ── Play counting (artists are paid per counted play) ──────────────────────
 //
@@ -107,40 +107,42 @@ exports.getHlsPlaylist = async (songId, userId) => {
   return signedLines.join('\n');
 };
 
-exports.logStream = async (songId, userId, duration) => {
-  // Only count streams that meet the 30-second threshold
-  if (!duration || duration < 30) return;
-
-  // Server-side deduplication: use Redis lock with PX (milliseconds expiration)
-  const dedupKey = `stream_dedup:${userId}:${songId}`;
-  
-  // SET NX ensures it only sets the key if it doesn't already exist. Returns null if exists.
-  const acquired = await redisClient.set(dedupKey, '1', {
-    NX: true,
-    PX: DEDUP_WINDOW_MS
-  });
-
-  if (!acquired) {
-    console.log(`[stream] Deduplicated (Redis target): user=${userId} song=${songId}`);
-    return;
-  }
-
-  await streamRepo.create(songId, userId, duration);
-  
-  // Increment Daily Limit Counter in Redis natively
-  const todayStr = new Date().toISOString().split('T')[0];
-  const dailyKey = `daily_plays:${userId}:${songId}:${todayStr}`;
-  await redisClient.incr(dailyKey);
-  
-  // Set to expire at midnight to save RAM
-  const now = new Date();
-  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  await redisClient.expireAt(dailyKey, Math.floor(nextMidnight.getTime() / 1000));
-
-  console.log(`[stream] Counted: user=${userId} song=${songId} duration=${duration}s`);
-};
-
 // Separate endpoint: update recently-played only, no stream count
 exports.logRecentlyPlayed = async (songId, userId) => {
   await recentlyPlayedRepo.upsert(userId, songId);
+};
+
+const FREE_PLAYS_PER_SONG_PER_DAY = 2;
+const dailyPlaysKey = (userId, songId) =>
+  `daily_plays:${userId}:${songId}:${new Date().toISOString().slice(0, 10)}`; // UTC day
+
+/**
+ * Handle a play report from the app. Counted plays go to the plays stream
+ * (no database write on the request; the worker stores them). Any listen
+ * of 30 s+ uses up one of the free tier's daily plays for that song.
+ * @returns {Promise<string>} checkPlay's verdict
+ */
+exports.logPlay = async (userId, songId, durationSeconds) => {
+  const verdict = await exports.checkPlay(userId, songId, durationSeconds);
+  if (verdict === 'counted') {
+    await recordCountedPlay({ songId, userId, duration: durationSeconds });
+  }
+  if (durationSeconds >= MIN_COUNTED_SECONDS) {
+    try {
+      const key = dailyPlaysKey(userId, songId);
+      await redisClient.multi().incr(key).expire(key, 26 * 3600).exec(); // outlives the UTC day
+    } catch (err) {
+      console.error('Daily play counter error:', err.message);
+    }
+  }
+  return verdict;
+};
+
+/** Free tier: at most 2 plays per song per (UTC) day; Premium is unlimited. */
+exports.checkFreePlayLimit = async (userId, songId) => {
+  if (await subscriptionRepo.hasActiveSubscription(userId)) return { canPlay: true };
+  const plays = parseInt((await redisClient.get(dailyPlaysKey(userId, songId))) || '0', 10);
+  return plays >= FREE_PLAYS_PER_SONG_PER_DAY
+    ? { canPlay: false, reason: 'DAILY_LIMIT_REACHED' }
+    : { canPlay: true };
 };

@@ -175,3 +175,21 @@ exports.revokePremium = async (userId) => {
     [userId]
   );
 };
+
+exports.cancelActive = async (client, userId) => {
+  await client.query(
+    `UPDATE subscriptions SET status = 'CANCELLED', updated_at = NOW() WHERE user_id = $1 AND status = 'ACTIVE'`,
+    [userId]
+  );
+};
+
+exports.findCurrentPeriod = async (userId) => {
+  const { rows } = await db.query(
+    `SELECT plan as plan_name, status, started_at as current_period_start, expires_at as current_period_end
+     FROM subscriptions
+     WHERE user_id = $1 AND status = 'ACTIVE'
+     ORDER BY started_at DESC LIMIT 1`,
+    [userId]
+  );
+  return rows[0] || null;
+};

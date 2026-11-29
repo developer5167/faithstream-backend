@@ -1,5 +1,4 @@
-const fcmTokenRepo = require('../repositories/fcm-token.repo');
-const notificationRepo = require('../repositories/notification.repo');
+const notificationService = require('../services/notification.service');
 const { statusOf } = require('../utils/errors');
 
 exports.registerToken = async (req, res) => {
@@ -11,7 +10,7 @@ exports.registerToken = async (req, res) => {
       return res.status(400).json({ success: false, message: 'fcm_token is required' });
     }
 
-    await fcmTokenRepo.upsertToken(userId, fcm_token);
+    await notificationService.registerDeviceToken(userId, fcm_token);
     res.json({ success: true, message: 'FCM token registered successfully' });
   } catch (error) {
     console.error('[Notification Controller] Error registering token:', error);
@@ -22,7 +21,6 @@ exports.registerToken = async (req, res) => {
 exports.sendTestNotification = async (req, res) => {
   try {
     const userId = req.user.id;
-    const notificationService = require('../services/notification.service');
     
     await notificationService.sendToUser(
       userId,
@@ -44,7 +42,7 @@ exports.getNotifications = async (req, res) => {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 20;
 
-    const result = await notificationRepo.findByUser(userId, { page, limit });
+    const result = await notificationService.listForUser(userId, { page, limit });
     res.json({ success: true, ...result });
   } catch (error) {
     console.error('[Notification Controller] Error fetching notifications:', error);
@@ -57,7 +55,7 @@ exports.markAsRead = async (req, res) => {
     const { id } = req.params;
     const userId = req.user.id;
 
-    const notification = await notificationRepo.markAsRead(id, userId);
+    const notification = await notificationService.markAsRead(id, userId);
     if (!notification) {
       return res.status(404).json({ success: false, message: 'Notification not found' });
     }
@@ -72,7 +70,7 @@ exports.markAsRead = async (req, res) => {
 exports.markAllAsRead = async (req, res) => {
   try {
     const userId = req.user.id;
-    await notificationRepo.markAllAsRead(userId);
+    await notificationService.markAllAsRead(userId);
     res.json({ success: true, message: 'All notifications marked as read' });
   } catch (error) {
     console.error('[Notification Controller] Error marking all notifications as read:', error);

@@ -1,8 +1,7 @@
 const streamService = require('../services/stream.service');
-const redisClient = require('../config/redis');
+const sessionService = require('../services/session.service');
 const jwtUtil = require('../utils/jwt.util');
 const { sendError, statusOf } = require('../utils/errors');
-const { recordCountedPlay } = require('../queues/plays');
 
 exports.getStreamUrl = async (req, res) => {
   const url = await streamService.getStreamUrl(
@@ -23,7 +22,7 @@ exports.getHlsPlaylist = async (req, res) => {
     // Playback token in the query string (the player can't send headers):
     // only valid for this song, and dies with the session that requested it.
     const decoded = jwtUtil.verifyHls(token, songId);
-    if (await redisClient.get(`bl_session:${decoded.sessionId}`)) {
+    if (await sessionService.isSessionRevoked(decoded.sessionId)) {
       return res.status(401).json({ error: 'Session has been revoked' });
     }
 
@@ -50,28 +49,7 @@ exports.logStream = async (req, res) => {
     // No database write on the request: counted plays go to a Redis Stream
     // and the worker inserts them in batches (src/workers/playRecorder.js).
     // Only plays that pass the server-side checks reach the payout counts.
-    const verdict = await streamService.checkPlay(userId, songId, duration);
-    if (verdict === 'counted') {
-      await recordCountedPlay({ songId, userId, duration });
-    }
-
-    // INSTANTLY increment the 2-play daily limit cache so the user can't 
-    // bypass the limit by playing songs rapidly before the 10s worker runs.
-    if (duration >= 30) {
-      try {
-        const todayStr = new Date().toISOString().split('T')[0];
-        const dailyKey = `daily_plays:${userId}:${songId}:${todayStr}`;
-        await redisClient.incr(dailyKey);
-        
-        // Ensure midnight expiry
-        const now = new Date();
-        const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-        await redisClient.expireAt(dailyKey, Math.floor(nextMidnight.getTime() / 1000));
-      } catch (err) {
-        console.error('Instant Redis limit increment error:', err);
-      }
-    }
-
+    const verdict = await streamService.logPlay(userId, songId, duration);
     res.json({ ok: true, counted: verdict === 'counted' });
   } catch (error) {
     console.error('Play logging error:', error);
@@ -85,32 +63,5 @@ exports.logRecentlyPlayed = async (req, res) => {
 };
 
 exports.checkPlayLimit = async (req, res) => {
-  try {
-     const subscriptionRepo = require('../repositories/subscription.repo');
-     const streamRepo = require('../repositories/stream.repo');
-     
-     const hasPremium = await subscriptionRepo.hasActiveSubscription(req.user.id);
-     if (hasPremium) {
-       return res.json({ canPlay: true });
-     }
-     
-     const songId = req.params.songId;
-     const todayStr = new Date().toISOString().split('T')[0];
-     const cacheKey = `daily_plays:${req.user.id}:${songId}:${todayStr}`;
-
-     // High Write Cache: Increment Redis counter directly
-     // Instead of querying heavy PostgreSQL tables
-     let currentPlays = await redisClient.get(cacheKey);
-     
-     if (currentPlays && parseInt(currentPlays, 10) >= 2) {
-       return res.json({ canPlay: false, reason: 'DAILY_LIMIT_REACHED' });
-     }
-     
-     // Note: Once they actually play the song for 30 seconds, 
-     // mobile calls /log, which increments this counter via stream.controller.js
-     
-     res.json({ canPlay: true });
-  } catch (error) {
-     sendError(res, error);
-  }
+  res.json(await streamService.checkFreePlayLimit(req.user.id, req.params.songId));
 };

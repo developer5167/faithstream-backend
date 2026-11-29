@@ -70,9 +70,14 @@ migrations/          schema history (node-pg-migrate, SQL)
 test/                node:test against a real Postgres
 ```
 
-Rule: controllers → services → repositories. Only repositories should
-touch the database. Some older files still break this. They're listed
-in the phase plan and are being moved over.
+Rule: routes/controllers → services → repositories → database, enforced
+by `test/layering.test.js`:
+- only repositories run SQL; services group calls into a transaction with
+  `withTransaction` from `repositories/tx.js`
+- routes and controllers call services, never the pool, Redis, queues or
+  repositories
+- middlewares may read through repositories (auth checks) but run no SQL
+- no layer imports a layer above it
 
 ## Key flows
 

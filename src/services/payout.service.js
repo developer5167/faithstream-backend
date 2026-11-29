@@ -1,4 +1,4 @@
-const db = require('../config/db');
+const { withTransaction, tryLock } = require('../repositories/tx');
 const payoutRepo = require('../repositories/payout.repo');
 const notificationService = require('./notification.service');
 
@@ -21,78 +21,60 @@ const ARTIST_CUT   = 0.70;
  * previous run, the whole month is one transaction, and a per-month
  * Postgres advisory lock stops two runs from overlapping.
  */
-exports.calculateMonthlyPayouts = async (month) => {
-  const client = await db.connect();
-  try {
-    await client.query('BEGIN');
-
-    const lock = await client.query(
-      `SELECT pg_try_advisory_xact_lock(hashtext($1)) AS locked`,
-      [`monthly_payout:${month}`]
-    );
-    if (!lock.rows[0].locked) {
-      await client.query('ROLLBACK');
-      return { month, skipped: true, message: 'A payout run for this month is already in progress' };
-    }
-
-    const totalRevenue = await streamRepo.getMonthlyRevenue(month);
-    if (totalRevenue === 0) {
-      await client.query('ROLLBACK');
-      return { month, totalRevenue: 0, artists: 0, message: 'No revenue for this month' };
-    }
-
-    const artistPool   = totalRevenue * ARTIST_CUT;
-    const totalStreams = await streamRepo.getTotalStreamsForMonth(month);
-    if (totalStreams === 0) {
-      await client.query('ROLLBACK');
-      return { month, totalRevenue, artists: 0, message: 'No streams for this month' };
-    }
-
-    const artistStreams = await streamRepo.getMonthlyArtistStreams(month);
-
-    let credited = 0;
-    let walletAdjustments = 0;
-    let amountCreditedThisRun = 0;
-
-    for (const row of artistStreams) {
-      const share  = parseInt(row.streams) / totalStreams;
-      const amount = parseFloat((artistPool * share).toFixed(2));
-
-      if (amount <= 0) continue;
-
-      const { delta } = await payoutRepo.recordMonthlyEarning(client, {
-        artist_user_id: row.artist_user_id,
-        month,
-        total_streams:  parseInt(row.streams),
-        amount,
-      });
-
-      credited++;
-      if (delta !== 0) {
-        walletAdjustments++;
-        amountCreditedThisRun += delta;
-      }
-    }
-
-    await client.query('COMMIT');
-
-    return {
-      month,
-      totalRevenue,
-      artistPool,
-      totalStreams,
-      artistsProcessed: artistStreams.length,
-      artistsCredited: credited,
-      walletAdjustments,
-      amountCreditedThisRun: Math.round(amountCreditedThisRun * 100) / 100,
-    };
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
+exports.calculateMonthlyPayouts = (month) => withTransaction(async (client) => {
+  // Nothing is written before these early returns, so committing them is a no-op.
+  if (!(await tryLock(client, `monthly_payout:${month}`))) {
+    return { month, skipped: true, message: 'A payout run for this month is already in progress' };
   }
-};
+
+  const totalRevenue = await streamRepo.getMonthlyRevenue(month);
+  if (totalRevenue === 0) {
+    return { month, totalRevenue: 0, artists: 0, message: 'No revenue for this month' };
+  }
+
+  const artistPool   = totalRevenue * ARTIST_CUT;
+  const totalStreams = await streamRepo.getTotalStreamsForMonth(month);
+  if (totalStreams === 0) {
+    return { month, totalRevenue, artists: 0, message: 'No streams for this month' };
+  }
+
+  const artistStreams = await streamRepo.getMonthlyArtistStreams(month);
+
+  let credited = 0;
+  let walletAdjustments = 0;
+  let amountCreditedThisRun = 0;
+
+  for (const row of artistStreams) {
+    const share  = parseInt(row.streams) / totalStreams;
+    const amount = parseFloat((artistPool * share).toFixed(2));
+
+    if (amount <= 0) continue;
+
+    const { delta } = await payoutRepo.recordMonthlyEarning(client, {
+      artist_user_id: row.artist_user_id,
+      month,
+      total_streams:  parseInt(row.streams),
+      amount,
+    });
+
+    credited++;
+    if (delta !== 0) {
+      walletAdjustments++;
+      amountCreditedThisRun += delta;
+    }
+  }
+
+  return {
+    month,
+    totalRevenue,
+    artistPool,
+    totalStreams,
+    artistsProcessed: artistStreams.length,
+    artistsCredited: credited,
+    walletAdjustments,
+    amountCreditedThisRun: Math.round(amountCreditedThisRun * 100) / 100,
+  };
+});
 
 // ─── Artist Earnings ──────────────────────────────────────────────────────────
 

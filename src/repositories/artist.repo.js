@@ -299,3 +299,9 @@ exports.getDashboardStats = async (userId) => {
     throw error;
   }
 };
+
+/** Remove a (rejected) artist profile and its links, so the user can apply again. */
+exports.deleteProfile = async (artistId) => {
+  await db.query('DELETE FROM artist_profiles_supportings WHERE artist_id = $1', [artistId]);
+  await db.query('DELETE FROM artist_profiles WHERE id = $1', [artistId]);
+};

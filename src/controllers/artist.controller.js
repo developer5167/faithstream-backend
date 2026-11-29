@@ -1,4 +1,3 @@
-const { log } = require('../repositories/adminAction.repo');
 const artistService = require('../services/artist.service');
 const { sendError } = require('../utils/errors');
 

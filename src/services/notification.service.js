@@ -180,3 +180,9 @@ exports.sendToTopic = async (topic, title, body, data = {}) => {
     console.error(`[Notification] Error sending to topic ${topic}:`, error.message);
   }
 };
+
+// ── In-app notification inbox + device tokens ───────────────────────────────
+exports.registerDeviceToken = (userId, token) => require('../repositories/fcm-token.repo').upsertToken(userId, token);
+exports.listForUser = (userId, opts) => require('../repositories/notification.repo').findByUser(userId, opts);
+exports.markAsRead = (id, userId) => require('../repositories/notification.repo').markAsRead(id, userId);
+exports.markAllAsRead = (userId) => require('../repositories/notification.repo').markAllAsRead(userId);

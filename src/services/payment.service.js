@@ -1,6 +1,7 @@
 const Razorpay = require('razorpay');
 const crypto = require('crypto');
-const db = require('../config/db');
+const walletRepo = require('../repositories/wallet.repo');
+const { withTransaction } = require('../repositories/tx');
 const { AppError } = require('../utils/errors');
 
 class PaymentService {
@@ -57,40 +58,22 @@ class PaymentService {
     const amountInr = Number(payment.amount) / 100;
 
     // 3. Record once and credit, atomically
-    const client = await db.connect();
-    try {
-      await client.query('BEGIN');
+    return withTransaction(async (client) => {
+      const credited = await walletRepo.insertDeposit(client, { advertiserId, amountInr, paymentId });
+      const balance = credited
+        ? await walletRepo.credit(client, advertiserId, amountInr)
+        : await walletRepo.getBalance(advertiserId, client); // already credited (retry, double click, replay)
+      return { ...balance, credited, amountInr };
+    });
+  }
 
-      const inserted = await client.query(
-        `INSERT INTO wallet_transactions (advertiser_id, amount, type, reference_id)
-         VALUES ($1, $2, 'DEPOSIT', $3)
-         ON CONFLICT (reference_id) WHERE type = 'DEPOSIT' DO NOTHING
-         RETURNING id`,
-        [advertiserId, amountInr, paymentId]
-      );
-
-      let res;
-      if (inserted.rowCount === 0) {
-        // Already credited (retry, double click, or replay)
-        res = await client.query(`SELECT wallet_balance FROM advertisers WHERE id = $1`, [advertiserId]);
-      } else {
-        res = await client.query(
-          `UPDATE advertisers
-           SET wallet_balance = wallet_balance + $2
-           WHERE id = $1
-           RETURNING wallet_balance`,
-          [advertiserId, amountInr]
-        );
-      }
-
-      await client.query('COMMIT');
-      return { ...res.rows[0], credited: inserted.rowCount === 1, amountInr };
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw error;
-    } finally {
-      client.release();
-    }
+  async getWallet(advertiserId) {
+    const [balance, transactions] = await Promise.all([
+      walletRepo.getBalance(advertiserId),
+      walletRepo.getRecentTransactions(advertiserId),
+    ]);
+    if (!balance) throw new AppError('Advertiser not found', 404);
+    return { balance: balance.wallet_balance, transactions };
   }
 }
 

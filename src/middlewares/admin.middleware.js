@@ -1,15 +1,9 @@
-const db = require('../config/db');
+const userRepo = require('../repositories/user.repo');
 
+// Admin rights are re-checked in the database on every request, not trusted from the token.
 module.exports = async (req, res, next) => {
-  // Verify admin status from DB instead of trusting JWT payload
-  const result = await db.query(
-    `SELECT is_admin FROM users WHERE id = $1`,
-    [req.user.id]
-  );
-
-  if (!result.rows[0] || !result.rows[0].is_admin) {
+  if (!(await userRepo.isAdmin(req.user.id))) {
     return res.status(403).json({ error: 'Admin only' });
   }
-
   next();
 };

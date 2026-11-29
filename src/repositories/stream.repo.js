@@ -1,25 +1,5 @@
 const db = require('../config/db');
 
-exports.create = async (songId, userId, duration) => {
-  await db.query(
-    `INSERT INTO streams (song_id, user_id, duration_seconds)
-     VALUES ($1,$2,$3)`,
-    [songId, userId, duration]
-  );
-};
-
-exports.getDailyPlayCount = async (userId, songId) => {
-  const res = await db.query(
-    `SELECT COUNT(*) AS count
-     FROM streams
-     WHERE user_id = $1
-       AND song_id = $2
-       AND played_at >= NOW() - INTERVAL '24 hours'`,
-    [userId, songId]
-  );
-  return parseInt(res.rows[0].count);
-};
-
 exports.getMonthlyArtistStreams = async (month) => {
   const res = await db.query(
     `
@@ -70,3 +50,22 @@ exports.getArtistMonthlySummary = async (artistUserId, month) => {
 // Revenue actually received that month (payments ledger), not the current
 // state of subscriptions: renewals and expiries no longer erase revenue.
 exports.getMonthlyRevenue = (month) => require('./payment.repo').getSubscriptionRevenue(month);
+
+/**
+ * Bulk insert counted plays from the plays stream. event_id is the stream
+ * entry id: re-delivered plays are skipped. played_at is stored as UTC
+ * wall-clock time, like the monthly revenue buckets.
+ * @param {{id: string, songId: string, userId: string, duration: number, at: number}[]} plays
+ */
+exports.insertPlays = async (plays) => {
+  if (plays.length === 0) return 0;
+  const { rowCount } = await db.query(
+    `INSERT INTO streams (event_id, song_id, user_id, duration_seconds, played_at)
+     SELECT e, s, u, d, to_timestamp(t / 1000.0) AT TIME ZONE 'UTC'
+     FROM unnest($1::text[], $2::uuid[], $3::uuid[], $4::int[], $5::bigint[]) AS x(e, s, u, d, t)
+     ON CONFLICT (event_id) DO NOTHING`,
+    [plays.map((p) => p.id), plays.map((p) => p.songId), plays.map((p) => p.userId),
+     plays.map((p) => p.duration), plays.map((p) => p.at)]
+  );
+  return rowCount;
+};

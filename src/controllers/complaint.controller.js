@@ -1,5 +1,4 @@
 const complaintService = require('../services/complaint.service');
-const db = require('../config/db');
 const { statusOf } = require('../utils/errors');
 
 exports.createComplaint = async (req, res) => {
@@ -64,23 +63,7 @@ exports.searchSongs = async (req, res) => {
       return res.json([]);
     }
 
-    const searchTerm = `%${q.trim()}%`;
-    const result = await db.query(
-      `SELECT 
-        s.id, s.title, s.status, s.artist_user_id,
-        u.name AS artist_name,
-        a.title AS album_title,
-        COALESCE(s.cover_image_url, a.cover_image_url) AS cover_image_url
-       FROM songs s
-       JOIN users u ON u.id = s.artist_user_id
-       LEFT JOIN albums a ON a.id = s.album_id
-       WHERE s.title ILIKE $1 OR u.name ILIKE $1
-       ORDER BY s.created_at DESC
-       LIMIT 20`,
-      [searchTerm]
-    );
-
-    res.json(result.rows);
+    res.json(await complaintService.searchSongsForAdmin(q.trim()));
   } catch (err) {
     console.error('Error searching songs:', err);
     res.status(statusOf(err, 500)).json({ error: 'Failed to search songs' });

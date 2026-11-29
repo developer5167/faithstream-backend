@@ -67,3 +67,6 @@ exports.resolve = async (complaintId, action, masterSongId, adminId) => {
 
   await complaintRepo.markResolved(complaintId);
 };
+
+/** Admin: find the song a complaint is about (any status). */
+exports.searchSongsForAdmin = (q) => require('../repositories/search.repo').searchSongsForAdmin(q);

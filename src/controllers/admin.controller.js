@@ -1,21 +1,19 @@
 const payoutService  = require('../services/payout.service');
-const adminRepo      = require('../repositories/adminAction.repo');
-const artistRepo     = require('../repositories/artist.repo');
-const userRepo       = require('../repositories/user.repo');
+const adminService   = require('../services/admin.service');
 const payoutCtrl     = require('./payout.controller');
 const artistService  = require('../services/artist.service');
 const { sendError } = require('../utils/errors');
 
 exports.dashboard = async (req, res) => {
-  res.json(await adminRepo.getStats());
+  res.json(await adminService.getDashboardStats());
 };
 
 exports.auditLogs = async (req, res) => {
-  res.json(await adminRepo.getAuditLogs());
+  res.json(await adminService.getAuditLogs());
 };
 
 exports.getArtistList = async (req, res) => {
-  const result = await userRepo.getVerifiedArtists();
+  const result = await adminService.getVerifiedArtists();
   res.json(result);
 };
 
