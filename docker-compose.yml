@@ -1,5 +1,5 @@
 # Local development stack.
-#   docker compose up -d            Postgres + Redis + API (runs migrations first)
+#   docker compose up -d            Postgres + Redis + API (runs migrations first) + worker
 #   docker compose --profile ffmpeg up -d   also start the HLS worker (needs AWS vars)
 #
 # Values here are for local use only. Put real keys in .env.dev (see .env.example);
@@ -28,7 +28,7 @@ services:
 
   api:
     build: .
-    command: sh -c "npm run migrate -- up && node src/server.js"
+    command: sh -c "npm run migrate -- up && exec node src/server.js" # exec: node gets SIGTERM
     env_file:
       - path: .env.dev
         required: false
@@ -43,6 +43,21 @@ services:
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
+
+  worker:
+    build: .
+    command: node src/worker.js
+    env_file:
+      - path: .env.dev
+        required: false
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://faithstream:faithstream@db:5432/faithstream_dev
+      DB_SSL: disable
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: local-dev-only-secret-change-me
+    depends_on:
+      api: { condition: service_healthy } # api runs the migrations first
 
   ffmpeg-worker:
     profiles: [ffmpeg]

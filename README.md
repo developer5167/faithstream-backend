@@ -4,7 +4,7 @@ REST API for the FaithStream music platform: the Flutter app, admin hub,
 advertiser portal and marketing site all talk to it.
 
 ```sh
-docker compose up -d      # Postgres + Redis + API on :9000, migrations applied
+docker compose up -d      # Postgres + Redis + API on :9000 + worker, migrations applied
 curl localhost:9000/api/health
 ```
 

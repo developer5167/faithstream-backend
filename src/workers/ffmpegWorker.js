@@ -1,181 +1,129 @@
-const fs = require('fs');
-const path = require('path');
-const { exec } = require('child_process');
-const util = require('util');
-const AWS = require('aws-sdk');
-const redisClient = require('../config/redis');
-const pool = require('../config/db');
+/**
+ * HLS transcoding worker (separate process: needs the ffmpeg binary).
+ *   node src/workers/ffmpegWorker.js      (Dockerfile.ffmpeg)
+ *
+ * Takes jobs from the BullMQ "transcode" queue (src/queues enqueueTranscode).
+ * A job only carries the song id; the audio key is read from the database,
+ * so a job always transcodes the song's current upload. If the audio changes
+ * while a job runs, its result is discarded (the newer upload has its own job).
+ */
 require('../config/env');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+const { Worker } = require('bullmq');
+const pool = require('../config/db');
+const logger = require('../config/logger');
+const s3Util = require('../utils/s3.util');
+const { QUEUES, createConnection } = require('../queues');
 
-const execPromise = util.promisify(exec);
+const tmpRoot = () => process.env.HLS_TMP_DIR || path.join(__dirname, '../../tmp_hls');
+const SEGMENT_SECONDS = 5;
+const AUDIO_EXTS = new Set(['.mp3', '.wav', '.flac', '.m4a', '.aac']);
 
-const s3 = new AWS.S3({
-  region: process.env.AWS_REGION,
-  accessKeyId: process.env.AWS_ACCESS_KEY,
-  secretAccessKey: process.env.AWS_SECRET_KEY,
-});
+/** ffmpeg arguments (an argv array: nothing goes through a shell). */
+function ffmpegArgs(inputPath, outDir) {
+  return [
+    '-y', '-nostdin', '-hide_banner', '-loglevel', 'error',
+    '-i', inputPath,
+    '-vn', '-codec:a', 'aac', '-b:a', '128k',
+    '-f', 'hls', '-hls_time', String(SEGMENT_SECONDS), '-hls_playlist_type', 'vod',
+    '-hls_segment_filename', path.join(outDir, 'segment_%03d.ts'),
+    path.join(outDir, 'index.m3u8'),
+  ];
+}
 
-const BATCH_INTERVAL_MS = 5000; // Check every 5 seconds
-const TMP_DIR = path.join(__dirname, '../../tmp_hls'); // Outside src
-
-const downloadFileFromS3 = async (key, localPath) => {
-  const params = {
-    Bucket: process.env.AWS_BUCKET,
-    Key: key,
-  };
-  const stream = s3.getObject(params).createReadStream();
-  const file = fs.createWriteStream(localPath);
-  
+function runFfmpeg(args) {
   return new Promise((resolve, reject) => {
-    stream.pipe(file);
-    stream.on('error', reject);
-    file.on('finish', resolve);
-    file.on('error', reject);
+    const child = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    let stderr = '';
+    child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-4000); });
+    child.on('error', reject);
+    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}: ${stderr.trim()}`))));
   });
-};
+}
 
-const uploadFileToS3 = async (localPath, key, contentType) => {
-  const fileContent = fs.readFileSync(localPath);
-  const params = {
-    Bucket: process.env.AWS_BUCKET,
-    Key: key,
-    Body: fileContent,
-    ContentType: contentType,
-    // Note: Do NOT set ACL to public-read if Bucket prevents it, 
-    // we use presigned URLs or just rely on bucket policies
-  };
-  return s3.upload(params).promise();
-};
+async function transcode(job) {
+  const { songId } = job.data;
+  const { rows } = await pool.query('SELECT id, audio_original_url FROM songs WHERE id = $1', [songId]);
+  const song = rows[0];
+  if (!song || !song.audio_original_url) {
+    logger.info(`[Transcode] Song ${songId} is gone or has no audio; nothing to do`);
+    return { skipped: true };
+  }
 
-const processFfmpegJob = async () => {
-    try {
-        // Pop ONE job from the queue (we process linearly to protect CPU)
-        const qName = 'hls_transcoding_queue';
-        const qLen = await redisClient.lLen(qName);
-        console.log(`[FFmpeg Worker] Checking queue: ${qName} (Length: ${qLen})`);
-        
-        if (qLen === 0) return;
+  const sourceKey = s3Util.toKey(song.audio_original_url);
+  if (!sourceKey || !s3Util.isMediaKey(sourceKey)) {
+    throw new Error(`Song ${songId} audio is not a media key in our bucket`);
+  }
 
-        const rawJob = await redisClient.rPop(qName);
-        
-        if (!rawJob) {
-            console.log('[FFmpeg Worker] rPop returned null despite lLen > 0!');
-            return;
-        }
+  const ext = path.extname(sourceKey).toLowerCase();
+  fs.mkdirSync(tmpRoot(), { recursive: true });
+  const workDir = fs.mkdtempSync(path.join(tmpRoot(), `${songId}-`));
+  try {
+    const input = path.join(workDir, `input${AUDIO_EXTS.has(ext) ? ext : '.audio'}`);
+    await s3Util.downloadToFile(sourceKey, input);
+    await job.updateProgress(20);
 
-        console.log('[FFmpeg Worker] Raw job popped:', rawJob);
-        const job = JSON.parse(rawJob);
-        const { songId, audio_url } = job;
+    const outDir = path.join(workDir, 'hls');
+    fs.mkdirSync(outDir);
+    await runFfmpeg(ffmpegArgs(input, outDir));
+    await job.updateProgress(70);
 
-        console.log(`[FFmpeg Worker] Picked up song ID: ${songId} for transcoding.`);
-
-        // Create isolated temp directory for this job
-        const jobTmpDir = path.join(TMP_DIR, songId);
-        if (!fs.existsSync(jobTmpDir)) {
-            fs.mkdirSync(jobTmpDir, { recursive: true });
-        }
-
-        const ext = path.extname(audio_url) || '.mp3';
-        const localInputFile = path.join(jobTmpDir, `input${ext}`);
-        
-        try {
-            console.log(`[FFmpeg Worker] Downloading ${audio_url} from S3...`);
-            
-            // audio_url is often a full public S3 link: https://bucket.s3.region.amazonaws.com/songs/123/file.mp3
-            // We must extract only the "Key" (e.g. songs/123/file.mp3) for the AWS SDK to work securely
-            let s3Key = audio_url;
-            const bucketUrlBase = `https://${process.env.AWS_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/`;
-            if (audio_url.startsWith(bucketUrlBase)) {
-               s3Key = audio_url.replace(bucketUrlBase, '');
-            } else if (audio_url.includes('amazonaws.com/')) {
-               // Fallback for differently formatted AWS urls
-               s3Key = audio_url.substring(audio_url.indexOf('amazonaws.com/') + 14);
-            }
-
-            await downloadFileFromS3(s3Key, localInputFile);
-            console.log(`[FFmpeg Worker] Download complete. Starting FFmpeg HLS conversion...`);
-
-            // Transcode into 5-second TS chunks
-            const m3u8Filename = 'index.m3u8';
-            const localM3u8Path = path.join(jobTmpDir, m3u8Filename);
-            
-            // Adaptive Bitrate / HLS Generation
-            // -codec:a aac -b:a 128k ensures standard mobile audio format
-            // -hls_time 5 means chunks of 5 seconds each
-            const ffmpegCmd = `ffmpeg -y -i "${localInputFile}" -codec:a aac -b:a 128k -f hls -hls_time 5 -hls_playlist_type vod -hls_segment_filename "${jobTmpDir}/segment_%03d.ts" "${localM3u8Path}"`;
-            
-            await execPromise(ffmpegCmd);
-            console.log(`[FFmpeg Worker] Transcoding finished. Uploading chunks to S3...`);
-
-            // Read the generated files (1 m3u8 and N ts files)
-            const files = fs.readdirSync(jobTmpDir);
-            const uploadPromises = [];
-            
-            // Generate standard environment prefix using NODE_ENV
-            const envPrefix = process.env.NODE_ENV === 'development' ? 'development' : 'live';
-            const s3BaseFolder = `${envPrefix}/songs/${songId}/hls_${Date.now()}`;
-            const m3u8S3Key = `${s3BaseFolder}/${m3u8Filename}`;
-
-            for (const file of files) {
-                if (file.endsWith('.ts') || file.endsWith('.m3u8')) {
-                    const filePath = path.join(jobTmpDir, file);
-                    const s3Key = `${s3BaseFolder}/${file}`;
-                    const contentType = file.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/MP2T';
-                    
-                    uploadPromises.push(uploadFileToS3(filePath, s3Key, contentType));
-                }
-            }
-
-            // Upload all HLS files concurrently to S3
-            await Promise.all(uploadPromises);
-            console.log(`[FFmpeg Worker] Uploaded ${uploadPromises.length} files successfully.`);
-
-            // Update Database: Map the new HLS playlist as the primary processed URL!
-            // Do NOT reset status to PENDING if it's already APPROVED
-            await pool.query(
-                `UPDATE songs SET audio_processed_url = $1 WHERE id = $2`,
-                [m3u8S3Key, songId]
-            );
-
-            console.log(`[FFmpeg Worker] Database updated. Song ${songId} provides native HLS.`);
-        } finally {
-            // Cleanup local temp files aggressively
-            fs.rmSync(jobTmpDir, { recursive: true, force: true });
-        }
-    } catch (e) {
-        console.error('[FFmpeg Worker] Error processing transcoding job:', e);
+    const envPrefix = process.env.NODE_ENV === 'development' ? 'development' : 'live';
+    const folder = `${envPrefix}/songs/${songId}/hls_${Date.now()}`;
+    const files = fs.readdirSync(outDir).filter((f) => f.endsWith('.ts') || f.endsWith('.m3u8'));
+    // Segments first, playlist last: a playlist is never visible before its segments.
+    const ordered = [...files.filter((f) => f.endsWith('.ts')), 'index.m3u8'];
+    for (const file of ordered) {
+      const type = file.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/MP2T';
+      await s3Util.uploadFile(path.join(outDir, file), `${folder}/${file}`, type);
     }
-};
 
-console.log('[FFmpeg Worker] Module loaded');
-
-// Start the daemon interval
-exports.start = () => {
-    console.log('[FFmpeg Worker] Starting Service Daemon (Interval: 5s)...');
-    
-    // Ensure root tmp directory exists
-    if (!fs.existsSync(TMP_DIR)) {
-        fs.mkdirSync(TMP_DIR, { recursive: true });
+    const playlistKey = `${folder}/index.m3u8`;
+    const { rowCount } = await pool.query(
+      'UPDATE songs SET audio_processed_url = $1 WHERE id = $2 AND audio_original_url = $3',
+      [playlistKey, songId, song.audio_original_url]
+    );
+    if (rowCount === 0) {
+      logger.info(`[Transcode] Song ${songId} audio changed during the job; result discarded`);
+      return { discarded: true };
     }
-    
-    // Check every 5 seconds
-    setInterval(async () => {
-        try {
-            if (!redisClient.isReady) {
-                // console.log('[FFmpeg Worker] Redis not ready...');
-                return;
-            }
-            await processFfmpegJob();
-            console.log(`[FFmpeg Worker] Poll cycle finished at ${new Date().toISOString()}`);
-        } catch (err) {
-            console.error('[FFmpeg Worker] Loop error:', err.message);
-        }
-    }, BATCH_INTERVAL_MS);
+    logger.info(`[Transcode] Song ${songId} now streams from ${playlistKey} (${files.length} files)`);
+    return { playlistKey, segments: files.length - 1 };
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
+}
 
-    console.log('[FFmpeg Worker] Interval scheduled.');
-};
+/** Start the transcode worker. Returns an async stop(). */
+async function start() {
+  const worker = new Worker(QUEUES.TRANSCODE, transcode, {
+    connection: createConnection(),
+    concurrency: Number(process.env.TRANSCODE_CONCURRENCY) || Math.max(1, Math.floor(os.cpus().length / 2)),
+    lockDuration: 2 * 60_000,
+    maxStalledCount: 2, // a deploy mid-job requeues it rather than failing it
+  });
+  worker.on('failed', (job, err) =>
+    logger.error('[Transcode] Job failed', { songId: job?.data?.songId, attempt: job?.attemptsMade, error: err.message })
+  );
+  worker.on('error', (err) => logger.error('[Transcode] Worker error', { error: err.message }));
+  logger.info('[Transcode] Worker started');
+  return () => worker.close();
+}
 
-// If run directly via 'node src/workers/ffmpegWorker.js'
+module.exports = { start, transcode, ffmpegArgs };
+
 if (require.main === module) {
-    exports.start();
+  const shutdown = require('../utils/shutdown');
+  shutdown.installSignalHandlers();
+  shutdown.onShutdown('database', () => pool.end());
+  shutdown.onShutdown('redis', () => require('../config/redis').close());
+  start()
+    .then((stop) => shutdown.onShutdown('transcode worker', stop))
+    .catch((err) => {
+      logger.error('[Transcode] Failed to start', { error: err.message });
+      process.exit(1);
+    });
 }

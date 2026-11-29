@@ -1,4 +1,3 @@
-const cron = require('node-cron');
 const { exec } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -138,24 +137,7 @@ function runBackup() {
   });
 }
 
-function initBackupCron() {
-  // Schedule to run exactly at 03:00 AM IST regardless of server timezone
-  const { runOncePerSlot } = require('../utils/cronLock');
-  cron.schedule('0 3 * * *', runOncePerSlot('db-backup', async () => {
-    logger.info('[Cron] Triggering daily database backup (03:00 AM IST)');
-    try {
-      await runBackup();
-    } catch (err) {
-      logger.error('[Cron] Database backup failed', { error: err.message });
-    }
-  }), {
-    scheduled: true,
-    timezone: "Asia/Kolkata"
-  });
-  logger.info('[BackupService] Daily backup cron scheduled at 03:00 AM IST');
-}
-
+// Scheduled daily by src/jobs/schedule.js (db-backup).
 module.exports = {
-  initBackupCron,
   runBackup
 };

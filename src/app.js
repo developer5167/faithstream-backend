@@ -64,12 +64,6 @@ app.use(require("./middlewares/csrf.middleware")(ALLOWED_ORIGINS));
 // Default JSON parser with size limit (registered AFTER webhook route)
 app.use(express.json({ limit: '1mb' }));
 
-/* -------------------- OBSERVABILITY -------------------- */
-
-// Active user tracker — sets a Redis key per authenticated user (5 min TTL)
-const activeUsers = require("./middlewares/activeUsers");
-app.use(activeUsers);
-
 /* -------------------- RATE LIMITERS -------------------- */
 
 const { strictLimiter, looseLimiter, contentLimiter, adminLimiter } = require("./middlewares/rateLimiter");
@@ -113,14 +107,11 @@ app.use("/api/wallet",      contentLimiter, require("./routes/wallet.routes"));
 app.use("/api/app",         looseLimiter,   require("./routes/app.routes"));
 app.use("/api/song-suggestions", contentLimiter, require("./routes/songSuggestion.routes"));
 
-// 🏥 Health check (no rate limiter — must always be reachable for uptime monitors)
+// 🏥 Health checks (no rate limiter: load balancers and uptime monitors poll these)
+//   /api/health/live   process is up
+//   /api/health/ready  can serve traffic (database + Redis, not shutting down)
+//   /api/health        full report incl. background worker and queue backlogs
 app.use("/api/health", require("./routes/health.routes"));
-
-/* -------------------- BACKGROUND WORKERS -------------------- */
-const streamBatchWorker = require('./workers/streamBatchWorker');
-streamBatchWorker.start();
-// const ffmpegWorker = require('./workers/ffmpegWorker');
-// ffmpegWorker.start(); // FFMPEG worker runs on a separate dedicated Render server
 
 /* -------------------- ERROR HANDLER -------------------- */
 

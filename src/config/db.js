@@ -5,9 +5,13 @@ require('./env');
 // branch had no ssl option at all, so production connected unencrypted.
 const ssl = require('./dbSsl').pgSsl();
 
+// Without a connect timeout a request waits forever when the database is unreachable.
+const timeouts = { connectionTimeoutMillis: 10_000 };
+
 const poolConfig = process.env.DATABASE_URL
-  ? { connectionString: process.env.DATABASE_URL, ssl }
+  ? { connectionString: process.env.DATABASE_URL, ssl, ...timeouts }
   : {
+      ...timeouts,
       host: process.env.DB_HOST,
       port: process.env.DB_PORT,
       user: process.env.DB_USER,
@@ -17,16 +21,11 @@ const poolConfig = process.env.DATABASE_URL
     };
 
 const pool = new Pool(poolConfig);
-const initDb = async () => {
-  const client = await pool.connect();
-  try {
-    await client.query('SELECT NOW()');
-    console.log('Database connected successfully');
-  } catch (err) {
-    console.error('Database connection error', err.stack);
-  } finally {
-    client.release();
-  }
-};
-initDb();
+// An idle client erroring (e.g. the server restarting) must not crash the process.
+pool.on('error', (err) => console.error('[DB] Idle client error:', err.message));
+
+// Startup connectivity check; a failure is logged, not fatal (readiness reports it).
+pool.query('SELECT 1')
+  .then(() => console.log('Database connected successfully'))
+  .catch((err) => console.error('Database connection error:', err.message));
 module.exports = pool;

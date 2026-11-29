@@ -1,12 +1,7 @@
 const { createClient } = require('redis');
 require('./env');
 
-let redisUrl = process.env.REDIS_URL;
-
-// Upstash requires TLS natively. If the URL starts with redis://, upgrade it to rediss://
-if (redisUrl && redisUrl.includes('upstash.io') && redisUrl.startsWith('redis://')) {
-  redisUrl = redisUrl.replace('redis://', 'rediss://');
-}
+const redisUrl = require('./redisUrl')();
 
 // Initialize Redis client
 const redisClient = createClient({
@@ -27,7 +22,6 @@ redisClient.on('connect', () => {
 (async () => {
   try {
     await redisClient.connect();
-    await redisClient.set('foo','bar');
   } catch (err) {
     console.error('[Redis] Initial connection error:', err.message);
   }

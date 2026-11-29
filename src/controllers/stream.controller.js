@@ -2,6 +2,7 @@ const streamService = require('../services/stream.service');
 const redisClient = require('../config/redis');
 const jwtUtil = require('../utils/jwt.util');
 const { sendError, statusOf } = require('../utils/errors');
+const { recordCountedPlay } = require('../queues/plays');
 
 exports.getStreamUrl = async (req, res) => {
   const url = await streamService.getStreamUrl(
@@ -46,20 +47,12 @@ exports.logStream = async (req, res) => {
        return res.status(400).json({ error: 'Missing required fields' });
     }
 
-    // High Write Traffic Optimization (Phase 2)
-    // Instead of invoking `streamService.logStream` which executes a heavy 
-    // persistent PostgreSQL `INSERT` on the main thread, we enqueue it into
-    // RAM instantly via Redis. A background cron job will flush the queue 
-    // every 10 seconds.
+    // No database write on the request: counted plays go to a Redis Stream
+    // and the worker inserts them in batches (src/workers/playRecorder.js).
     // Only plays that pass the server-side checks reach the payout counts.
     const verdict = await streamService.checkPlay(userId, songId, duration);
     if (verdict === 'counted') {
-      await redisClient.rPush('stream_analytics_queue', JSON.stringify({
-        songId,
-        userId,
-        duration,
-        timestamp: Date.now(),
-      }));
+      await recordCountedPlay({ songId, userId, duration });
     }
 
     // INSTANTLY increment the 2-play daily limit cache so the user can't 
@@ -81,7 +74,7 @@ exports.logStream = async (req, res) => {
 
     res.json({ ok: true, counted: verdict === 'counted' });
   } catch (error) {
-    console.error('Redis RPUSH stream error:', error);
+    console.error('Play logging error:', error);
     res.status(statusOf(error, 500)).json({ error: 'Internal Server Error' });
   }
 };

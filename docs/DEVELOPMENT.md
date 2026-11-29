@@ -7,8 +7,8 @@
 ## Run the stack
 ```sh
 cp .env.example .env.dev        # optional for local; fill in AWS/Razorpay to test those flows
-docker compose up -d            # db, redis, api; the api applies migrations on start
-docker compose logs -f api
+docker compose up -d            # db, redis, api, worker; the api applies migrations on start
+docker compose logs -f api worker
 ```
 Host ports default to API 9000, Postgres 55432, Redis 56379. Override with
 `FS_API_PORT`, `FS_DB_PORT`, `FS_REDIS_PORT`.
@@ -20,6 +20,27 @@ To run the API outside Docker against the compose database:
 DATABASE_URL=postgres://faithstream:faithstream@localhost:55432/faithstream_dev DB_SSL=disable \
 REDIS_URL=redis://localhost:56379 PORT=9000 JWT_SECRET=dev npm run dev
 ```
+The same variables with `npm run worker:dev` run the background worker, or
+add `RUN_WORKER_IN_API=true` to the API to run both in one process.
+
+## Background work
+Scheduled jobs and play recording run in the worker, not the API (see
+docs/ARCHITECTURE.md, Processes). Without a worker, plays pile up in the
+Redis stream `plays` and scheduled jobs wait in the `maintenance` queue;
+nothing is lost, it runs when a worker starts. `/api/health` shows
+`"status": "degraded"` and the backlog while no worker is running.
+
+To add a scheduled job: write an idempotent async function in `src/jobs/`
+and add it to `src/jobs/schedule.js`. Throw on failure so it is retried.
+
+## Deploying (Render or similar)
+- **API**: `npm start`. Health check path `/api/health/ready`.
+- **Worker**: a background worker service running `npm run worker`, same
+  environment as the API (no `PORT` needed). Or, on one instance, set
+  `RUN_WORKER_IN_API=true` on the API instead.
+- **Transcoder**: `Dockerfile.ffmpeg` (`npm run transcoder`).
+- Point the uptime monitor at `/api/health` and alert when the body doesn't
+  contain `"healthy"`.
 
 ## Configuration
 `src/config/validateEnv.js` defines every setting the API needs. The server

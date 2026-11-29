@@ -17,11 +17,30 @@ ad campaigns.
                                │                   ├─► Firebase    (push notifications)
                                │                   └─► SMTP        (OTP and backup emails)
                                │
-                  Redis list hls_transcoding_queue
-                               ▼
-                       ffmpeg worker (separate server)
-                       S3 original ─► HLS segments ─► S3
+             BullMQ queues + Redis Stream "plays" (in Redis)
+                 ┌─────────────┴──────────────┐
+                 ▼                            ▼
+   worker (src/worker.js)          transcoder (src/workers/ffmpegWorker.js)
+   scheduled jobs, play recorder   S3 original ─► HLS segments ─► S3
 ```
+
+### Processes
+
+| Process | Entry | Runs | Scale |
+|---|---|---|---|
+| API | `npm start` (`src/server.js`) | HTTP only | any number of instances |
+| Worker | `npm run worker` (`src/worker.js`) | scheduled jobs, play recorder, heartbeat | 1+ (jobs run once per slot regardless) |
+| Transcoder | `npm run transcoder` (`Dockerfile.ffmpeg`) | HLS transcoding | 1+ (needs ffmpeg) |
+
+On a single small instance, `RUN_WORKER_IN_API=true` makes the API process
+run the worker too. Every process shuts down gracefully on SIGTERM
+(`src/utils/shutdown.js`): stop taking work, finish what's running, close
+connections, exit within `SHUTDOWN_TIMEOUT_MS` (25 s).
+
+Health: `/api/health/live` (process up), `/api/health/ready` (database and
+Redis reachable, not shutting down; use for load balancer checks) and
+`/api/health` (full report; `"status": "degraded"` means no worker
+heartbeat in the last 90 s).
 
 | Client | Repo | Auth |
 |---|---|---|
@@ -34,7 +53,8 @@ ad campaigns.
 
 ```
 src/
-  server.js          entry: validates config, starts HTTP + cron jobs
+  server.js          API entry: validates config, starts HTTP, graceful shutdown
+  worker.js          worker entry: scheduled jobs + play recorder
   app.js             middleware order, route mounting, error handler
   config/            env loading + validation, db pool, redis, logger
   routes/            URL → middleware → controller
@@ -42,9 +62,10 @@ src/
   controllers/       HTTP in/out only
   services/          business rules, transactions
   repositories/      SQL only
-  jobs/              cron jobs (all wrapped in runOncePerSlot)
-  workers/           streamBatchWorker (in API), ffmpegWorker (own server)
-  utils/             jwt, s3, razorpay, cron lock, ...
+  queues/            BullMQ queues (transcode, maintenance), plays stream producer
+  jobs/              scheduled job bodies + schedule.js (when they run)
+  workers/           maintenance worker, play recorder, transcoder, heartbeat
+  utils/             jwt, s3, razorpay, shutdown, ...
 migrations/          schema history (node-pg-migrate, SQL)
 test/                node:test against a real Postgres
 ```
@@ -62,15 +83,17 @@ in the phase plan and are being moved over.
 3. The playlist endpoint rewrites each segment to a signed S3 URL.
 
 ### Play counting (drives artist pay)
-1. App posts `POST /api/stream/log` with the listened duration.
-2. The API pushes the event to the Redis list `stream_analytics_queue` and
-   updates a per-user, per-song daily counter. No database write on the request.
-3. `streamBatchWorker` (every 10 s, inside the API process) pops up to 500
-   events, drops plays under 30 s, deduplicates within 5 s, and inserts into
-   `streams`.
-
-Known gaps: events are popped before the database commit, so a crash can
-lose them. Durations are reported by the client, so plays can be faked.
+1. Fetching the stream URL issues a play ticket (when playback started).
+2. App posts `POST /api/stream/log` with the listened duration. The API
+   checks it against the ticket (no faster than real time, per-song and
+   per-hour caps) and, if it counts, adds it to the Redis Stream `plays`.
+   No database write on the request.
+3. The worker's play recorder reads the stream with a consumer group,
+   inserts up to 500 plays per statement, then acknowledges and deletes
+   them. Unacknowledged entries (crash, database down) are claimed again
+   after 60 s; `streams.event_id` (the stream entry id) is unique, so a
+   re-delivered play is stored once. Plays that can never be stored
+   (song deleted) are logged and dropped.
 
 ### Subscriptions
 1. App/marketing site creates a Razorpay order or payment link.
@@ -81,37 +104,44 @@ lose them. Durations are reported by the client, so plays can be faked.
    `expires_at = now + 30 days`. The daily expiry job marks overdue rows `EXPIRED`.
 
 ### Monthly payouts
-Cron at 02:00 on the 1st (or admin `POST /api/admin/payouts/trigger`):
-1. Revenue for the month = sum of `subscriptions.amount` started that month
-   and still `ACTIVE`.
+Scheduled at 02:00 UTC on the 1st (or admin `POST /api/admin/payouts/trigger`):
+1. Revenue for the month = captured Premium payments in the `payments`
+   ledger with `paid_at` in that UTC month.
 2. Artist pool = 70% of revenue, split by each artist's share of `streams`.
 3. `payoutService.calculateMonthlyPayouts` writes `artist_earnings` and moves
    `artist_wallets` **by the difference** from any earlier run, in one
    transaction under a per-month advisory lock. Safe to re-run.
 4. Artists request withdrawals; admins pay out via RazorpayX.
 
-Known gap: revenue is read from the current subscription state, not a
-payments record. Renewals overwrite `started_at`, and subscriptions
-that expired before the job runs drop out. A payments ledger is planned.
 
 ### Uploads
-1. Client asks the API for a presigned S3 PUT URL (5 min).
-2. Client uploads directly to S3, then tells the API.
-3. API queues an HLS job; the ffmpeg worker transcodes and uploads segments.
+1. Client asks the API for a presigned S3 POST (5 min). S3 enforces the
+   size limit, content type and key; the key is recorded as issued to
+   that user (`media_uploads`), and records may only reference their own.
+2. Client uploads directly to S3, then saves the record with the key.
+3. For song audio the API queues a `transcode` job (job id = song + key,
+   so a duplicate request makes one job). The transcoder reads the current
+   key from the database, runs ffmpeg (argument list, no shell), uploads
+   segments then the playlist, and sets `audio_processed_url` only if the
+   audio hasn't been replaced meanwhile. Failures retry 3 times with
+   backoff; until HLS exists, playback uses the original file.
 
 ## Scheduled jobs
 
 | Job | Schedule | Notes |
 |---|---|---|
-| monthly-payout | 02:00, 1st of month | re-run safe |
-| subscription-expiry | 02:00 daily | sends push on expiry |
-| draft-cleanup | 03:00 daily | deletes draft albums older than 7 days |
+| monthly-payout | 02:00 UTC, 1st of month | previous UTC month; re-run safe |
+| subscription-expiry | 02:00 UTC daily | sends push on expiry |
+| draft-cleanup | 03:00 UTC daily | deletes draft albums older than 7 days |
 | db-backup | 03:00 IST daily | pg_dump → S3, emails result |
 | ad-cleanup | hourly | deletes expired ads + S3 files |
 
-All are wrapped in `runOncePerSlot`, a Redis lock per job per scheduled
-minute, so they run once even with several API instances. They still run
-inside the API process. Moving them to a separate worker process is planned.
+Defined in `src/jobs/schedule.js` and run by the worker through the BullMQ
+`maintenance` queue. BullMQ creates one job per slot in Redis, so each runs
+once however many workers there are, and a slot that falls due while no
+worker is running runs when one starts (instead of being skipped). A job
+that throws is retried with exponential backoff; failed jobs are kept for
+30 days. Every job must be safe to run twice.
 
 ## Security model (summary)
 - Access JWT 1 h + refresh JWT 30 d, a session id per device, and a Redis

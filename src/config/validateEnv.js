@@ -5,8 +5,8 @@ const { z } = require('zod');
  * setting stops the deploy with a clear message instead of failing later
  * on the first request that needs it.
  *
- * Called from server.js only. Other entry points (ffmpeg worker, scripts)
- * load src/config/env.js but don't need every variable.
+ * Called from server.js and worker.js. The ffmpeg worker and scripts load
+ * src/config/env.js but don't need every variable.
  *
  * Run without starting the server:  npm run check-env
  */
@@ -20,7 +20,7 @@ const prodOnly = isProd ? nonEmpty : nonEmpty.optional();
 const schema = z
   .object({
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-    PORT: z.coerce.number().int().positive(),
+    PORT: z.coerce.number().int().positive().optional(), // required for the API (see validateEnv)
 
     JWT_SECRET: isProd
       ? z.string().min(32, 'must be at least 32 characters in production')
@@ -76,8 +76,11 @@ const RECOMMENDED_IN_PROD = {
   RAZORPAY_X_ACCOUNT_NUMBER: 'artist payouts via RazorpayX will fail',
 };
 
-function validateEnv(env = process.env) {
-  const result = schema.safeParse(env);
+/** @param {{ service?: 'api' | 'worker' }} [opts] the worker doesn't listen, so needs no PORT */
+function validateEnv(env = process.env, { service = 'api' } = {}) {
+  const result = schema
+    .refine((e) => service !== 'api' || e.PORT, { message: 'is required', path: ['PORT'] })
+    .safeParse(env);
 
   if (!result.success) {
     const lines = result.error.issues.map((i) => `  - ${i.path.join('.') || 'env'}: ${i.message}`);

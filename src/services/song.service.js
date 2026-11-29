@@ -3,8 +3,19 @@ const albumRepo = require('../repositories/album.repo');
 const adminLog = require('../repositories/adminAction.repo');
 const userRepo = require('../repositories/user.repo');
 const notificationService = require('./notification.service');
-const redisClient = require('../config/redis');
+const { enqueueTranscode } = require('../queues');
+const logger = require('../config/logger');
 const { AppError } = require('../utils/errors');
+
+// The song is saved either way: until HLS exists, playback uses the original file.
+async function queueTranscode(song) {
+  if (!song?.audio_original_url) return;
+  try {
+    await enqueueTranscode(song.id, song.audio_original_url);
+  } catch (err) {
+    logger.error('[SongService] Could not queue HLS transcoding', { songId: song.id, error: err.message });
+  }
+}
 
 
 exports.createSong = async (artistId, data) => {
@@ -45,22 +56,7 @@ exports.createSong = async (artistId, data) => {
     singer: data.singer
   });
 
-  // Inject a transcoding job into the Redis Queue
-  if (song && song.audio_original_url) {
-    console.log(`[SongService] Enqueuing HLS job for song: ${song.id}`);
-    try {
-      const payload = JSON.stringify({
-        songId: song.id,
-        audio_url: song.audio_original_url
-      });
-      await redisClient.lPush('hls_transcoding_queue', payload);
-      console.log(`[SongService] Successfully enqueued job to hls_transcoding_queue`);
-    } catch (redisError) {
-      console.error(`[SongService] FAILED to enqueue HLS job:`, redisError.message);
-    }
-  } else {
-    console.log(`[SongService] Skipping HLS enqueue: song=${!!song}, audio=${song?.audio_original_url}`);
-  }
+  await queueTranscode(song);
 
   return song;
 };
@@ -181,18 +177,7 @@ exports.createSongOnBehalfOfArtist = async (artistId, adminId, data) => {
     singer: data.singer
   });
 
-  if (song && song.audio_original_url) {
-    console.log(`[SongService] Enqueuing HLS job for song (on behalf): ${song.id}`);
-    try {
-      await redisClient.lPush('hls_transcoding_queue', JSON.stringify({
-        songId: song.id,
-        audio_url: song.audio_original_url
-      }));
-      console.log(`[SongService] Successfully enqueued job to hls_transcoding_queue`);
-    } catch (redisError) {
-      console.error(`[SongService] FAILED to enqueue HLS job:`, redisError.message);
-    }
-  }
+  await queueTranscode(song);
 
   await adminLog.log({
     admin_id: adminId,
@@ -239,10 +224,7 @@ exports.updateSong = async (songId, artistId, isAdmin, data) => {
   const updatedSong = await songRepo.update(songId, data);
   
   if (data.audio_original_url && data.audio_original_url !== song.audio_original_url) {
-    await redisClient.lPush('hls_transcoding_queue', JSON.stringify({
-      songId: updatedSong.id,
-      audio_url: updatedSong.audio_original_url
-    }));
+    await queueTranscode(updatedSong);
   }
   
   return updatedSong;

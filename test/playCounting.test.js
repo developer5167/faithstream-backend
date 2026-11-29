@@ -76,6 +76,9 @@ test('the log endpoint only queues counted plays', async () => {
     assert.deepEqual(await post(), { ok: true, counted: false });          // no ticket
     await startedAgo(userId, song(7), 31);
     assert.deepEqual(await post(), { ok: true, counted: true });
-    assert.equal(await redis.lLen('stream_analytics_queue'), 1);
+    const [entry] = await redis.xRange('plays', '-', '+');
+    assert.equal(entry.message.songId, song(7));
+    assert.equal(entry.message.userId, userId);
+    assert.equal(await redis.xLen('plays'), 1);
   } finally { server.close(); }
 });
