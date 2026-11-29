@@ -1,10 +1,7 @@
 const express = require("express");
-const rateLimit = require("express-rate-limit");
 const cors = require("cors");
 const helmet = require("helmet");
 const cookieParser = require("cookie-parser");
-const { RedisStore } = require("rate-limit-redis");
-const redisClient = require("./config/redis");
 
 const app = express();
 // Trust reverse proxy configuration:
@@ -42,10 +39,14 @@ app.use(requestLogger);
 
 /* -------------------- WEBHOOK (must be before express.json!) -------------------- */
 
+// The API is served at /api/v1 and, for installed app builds, at /api.
+// /api/v1 comes first in each list so it wins over the /api prefix.
+const API_PREFIXES = ["/api/v1", "/api"];
+
 // 💳 Webhook — registered FIRST so express.json() never touches this body
 // express.raw() captures the raw Buffer needed for HMAC signature verification
 app.use(
-  "/api/subscriptions/webhook",
+  API_PREFIXES.map((p) => `${p}/subscriptions/webhook`),
   express.raw({ type: "*/*" }),       // capture any content-type as raw Buffer
   require("./routes/subscription.webhook.routes"),
 );
@@ -64,54 +65,11 @@ app.use(require("./middlewares/csrf.middleware")(ALLOWED_ORIGINS));
 // Default JSON parser with size limit (registered AFTER webhook route)
 app.use(express.json({ limit: '1mb' }));
 
-/* -------------------- RATE LIMITERS -------------------- */
-
-const { strictLimiter, looseLimiter, contentLimiter, adminLimiter } = require("./middlewares/rateLimiter");
-
 /* -------------------- ROUTES -------------------- */
 
-// 🔐 Auth
-app.use("/api/auth", looseLimiter, require("./routes/auth.routes"));
-app.use("/api/advertiser-auth", looseLimiter, require("./routes/advertiser_auth.routes"));
-
-// Removing generic `app.use(globalLimiter)` which restricted safe routes needlessly
-// Instead, adding looseLimiter only where high traffic usually lives
-
-// Main routes (with /api prefix)
-app.use("/api/home",        looseLimiter,   require("./routes/home.routes"));
-app.use("/api/search",      looseLimiter,   require("./routes/search.routes"));
-app.use("/api/users",       looseLimiter,   require("./routes/user.routes"));
-app.use("/api/artist",      contentLimiter, require("./routes/artist.routes"));
-app.use("/api/artists",     contentLimiter, require("./routes/artist.routes"));
-app.use("/api/songs",       contentLimiter, require("./routes/song.routes"));
-app.use("/api/albums",      contentLimiter, require("./routes/album.routes"));
-app.use("/api/admin",       adminLimiter,   require("./routes/admin.routes"));
-app.use("/api/subscriptions", contentLimiter, require("./routes/subscription.routes"));
-app.use("/api/stream",      looseLimiter,   require("./routes/stream.routes"));
-app.use("/api/payouts",     adminLimiter,   require("./routes/payout.routes"));
-app.use("/api/complaints",  contentLimiter, require("./routes/complaint.routes"));
-app.use("/api/support",     contentLimiter, require("./routes/supportTicket.routes"));
-app.use("/api/disputes",    adminLimiter,   require("./routes/dispute.routes"));
-app.use("/api/favorites",   contentLimiter, require("./routes/favorite.routes"));
-app.use("/api/notifications", contentLimiter, require("./routes/notification.routes"));
-app.use("/api/notification",  contentLimiter, require("./routes/notification.routes"));
-app.use("/api/library",     contentLimiter, require("./routes/library.routes"));
-app.use("/api/playlists",   contentLimiter, require("./routes/playlist.routes"));
-app.use("/api/upload",      contentLimiter, require("./routes/upload.routes"));
-app.use("/api/albums/tracks", contentLimiter, require("./routes/tracks.routes"));
-app.use("/api/artist/verified", contentLimiter, require("./routes/verified_artist.routes"));
-app.use("/api/follow",      contentLimiter, require("./routes/follow.routes"));
-app.use("/api/share",       looseLimiter,   require("./routes/redirect.routes"));
-app.use("/api/ads",         looseLimiter,   require("./routes/ad.routes"));
-app.use("/api/wallet",      contentLimiter, require("./routes/wallet.routes"));
-app.use("/api/app",         looseLimiter,   require("./routes/app.routes"));
-app.use("/api/song-suggestions", contentLimiter, require("./routes/songSuggestion.routes"));
-
-// 🏥 Health checks (no rate limiter: load balancers and uptime monitors poll these)
-//   /api/health/live   process is up
-//   /api/health/ready  can serve traffic (database + Redis, not shutting down)
-//   /api/health        full report incl. background worker and queue backlogs
-app.use("/api/health", require("./routes/health.routes"));
+// All routes and their rate limiters: src/routes/index.js.
+// One mount with both prefixes, so a request runs through the router once.
+app.use(API_PREFIXES, require("./routes").buildApiRouter());
 
 /* -------------------- ERROR HANDLER -------------------- */
 

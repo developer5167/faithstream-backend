@@ -57,7 +57,7 @@ src/
   worker.js          worker entry: scheduled jobs + play recorder
   app.js             middleware order, route mounting, error handler
   config/            env loading + validation, db pool, redis, logger
-  routes/            URL → middleware → controller
+  routes/            URL → middleware → controller; index.js = every mount
   middlewares/       auth, admin, artist, subscription, rate limits, logging
   controllers/       HTTP in/out only
   services/          business rules, transactions
@@ -78,6 +78,19 @@ by `test/layering.test.js`:
   repositories
 - middlewares may read through repositories (auth checks) but run no SQL
 - no layer imports a layer above it
+
+## API versions and contract
+The API is served at `/api/v1`. The same routes also answer at `/api`
+(no version) because installed app builds call that; keep it until no
+supported app build uses it. Paths in this document are written without
+the version. A breaking change goes in a new `/api/v2` router; v1 stays as
+it is.
+
+`docs/openapi.json` (OpenAPI 3.1) is generated from the routes and the zod
+request schemas in `src/validators/requests.js` by `npm run openapi`, so
+parameters, bodies and who may call each route match the code. Responses
+are documented as status codes only, not schemas yet. `test/openapi.test.js`
+fails when the committed file is out of date.
 
 ## Key flows
 

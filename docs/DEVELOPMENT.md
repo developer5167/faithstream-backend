@@ -88,6 +88,14 @@ npm run migrate -- up 1 --fake   # record the baseline as applied, run nothing
 npm run migrate -- up            # apply everything after it
 ```
 
+## API spec
+After changing a route or a request schema, regenerate the OpenAPI file and
+commit it (the tests fail until you do):
+```sh
+npm run openapi        # writes docs/openapi.json; reads no data
+```
+Browse it with any OpenAPI viewer, e.g. paste it into editor.swagger.io.
+
 ## Tests
 ```sh
 npm run test:db                                                    # create + migrate faithstream_test

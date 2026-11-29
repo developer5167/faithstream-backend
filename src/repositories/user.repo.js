@@ -11,8 +11,6 @@ exports.createUser = async (name, email, hash) => {
 };
 
 exports.findByEmail = async (email) => {
-  console.log(email);
-  
   const res = await db.query(
     `SELECT * FROM users WHERE email=$1`,
     [email]

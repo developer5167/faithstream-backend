@@ -20,7 +20,7 @@ function validate({ params, query, body } = {}) {
     ['body', body],
   ].filter(([, schema]) => schema);
 
-  return (req, res, next) => {
+  const middleware = (req, res, next) => {
     try {
       for (const [part, schema] of parts) {
         const input = part === 'body' ? (req.body ?? {}) : req[part];
@@ -37,6 +37,9 @@ function validate({ params, query, body } = {}) {
       sendError(res, err, req);
     }
   };
+  // Read by scripts/openapi.js to document the route.
+  middleware.schemas = Object.fromEntries(parts.map(([part, schema]) => [part, toSchema(schema)]));
+  return middleware;
 }
 
 // Allow plain objects of field schemas as shorthand for z.looseObject({...}).

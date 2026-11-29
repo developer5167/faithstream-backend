@@ -87,3 +87,19 @@ test('another website cannot use the cookies (CSRF)', async () => {
   const r = await fetch(base + '/api/auth/web/refresh', { method: 'POST', headers: { Origin: 'https://evil.example', Cookie: cookieHeader(jar, ['refresh_token']) } });
   assert.equal(r.status, 403);
 });
+
+test('under /api/v1 the refresh cookie is scoped to /api/v1/auth/web and works there', async () => {
+  const r = await req('POST', '/api/v1/auth/web/login', {}, [], { email: 'admin@example.com', password: 'correct horse battery' });
+  assert.equal(r.status, 200);
+  const jar = jarFrom(r);
+  assert.ok(jar.refresh_token.attrs.includes('path=/api/v1/auth/web'));
+  assert.equal((await req('GET', '/api/v1/auth/me', jar, ['token'])).status, 200);
+  assert.equal((await req('POST', '/api/v1/auth/web/refresh', jar, ['refresh_token'])).status, 200);
+});
+
+test('logout clears the refresh cookie under both prefixes', async () => {
+  const { jar } = await login();
+  const r = await req('POST', '/api/auth/web/logout', jar, ['token', 'refresh_token']);
+  const cleared = r.headers.getSetCookie().filter((c) => c.startsWith('refresh_token=;'));
+  assert.deepEqual(cleared.map((c) => /path=([^;]+)/i.exec(c)[1]).sort(), ['/api/auth/web', '/api/v1/auth/web']);
+});
