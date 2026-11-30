@@ -41,7 +41,10 @@ function init(service) {
     environment: appEnv(),
     // Render sets RENDER_GIT_COMMIT; elsewhere set SENTRY_RELEASE.
     release: process.env.SENTRY_RELEASE || process.env.RENDER_GIT_COMMIT,
-    sendDefaultPii: false,
+    // SDK 11 collects user info, cookies, headers, query strings and bodies
+    // by default (sendDefaultPii no longer exists). None of it is sent;
+    // scrub() below also removes them, belt and braces.
+    dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false },
     tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE || 0),
     initialScope: { tags: { service } },
     // Errors from routes are reported by utils/errors.js sendError (with the
