@@ -54,6 +54,7 @@ const schema = z
     RAZORPAY_KEY_SECRET: prodOnly,
     RAZORPAY_WEBHOOK_SECRET: prodOnly,
     RAZORPAY_X_KEY_ID: nonEmpty.optional(), // payouts; recommended in production (below)
+    DB_POOL_MAX: z.coerce.number().int().min(1).max(100).optional(),
     // Bearer token for GET /metrics (openssl rand -hex 32); unset = no metrics endpoint
     METRICS_TOKEN: z.string().min(24, 'must be at least 24 characters').optional(),
 
@@ -100,9 +101,11 @@ const RECOMMENDED_IN_PROD = {
 
 /** @param {{ service?: 'api' | 'worker' }} [opts] the worker doesn't listen, so needs no PORT */
 function validateEnv(env = process.env, { service = 'api' } = {}) {
+  // Empty means unset: dashboards and compose files often pass VAR= (empty).
+  const set = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== ''));
   const result = schema
     .refine((e) => service !== 'api' || e.PORT, { message: 'is required', path: ['PORT'] })
-    .safeParse(env);
+    .safeParse(set);
 
   if (!result.success) {
     const lines = result.error.issues.map((i) => `  - ${i.path.join('.') || 'env'}: ${i.message}`);

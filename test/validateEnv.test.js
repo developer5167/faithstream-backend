@@ -76,3 +76,9 @@ test('CORS_ORIGINS must be a list of origins', () => {
   assert.doesNotThrow(() => load('production')({ ...prodFull, CORS_ORIGINS: 'https://a.example.com, https://b.example.com' }));
   assert.throws(() => load('production')({ ...prodFull, CORS_ORIGINS: 'https://a.example.com/admin' }), /CORS_ORIGINS/);
 });
+
+test('empty values count as unset (VAR= in a dashboard or compose file)', () => {
+  assert.doesNotThrow(() => load('production')({ ...prodFull, METRICS_TOKEN: '', APP_ENV: '', CORS_ORIGINS: '' }));
+  assert.throws(() => load('production')({ ...prodFull, JWT_SECRET: '' }), /JWT_SECRET/);
+  assert.throws(() => load('production')({ ...prodFull, METRICS_TOKEN: 'short' }), /METRICS_TOKEN/);
+});
