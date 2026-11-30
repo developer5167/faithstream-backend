@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const logger = require('../config/logger');
 
 exports.create = async (data) => {
   const query = `
@@ -168,7 +169,7 @@ exports.trackEvent = async (adId, userId, eventType) => {
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK');
-    console.error('Failed to track ad event and deduct wallet:', err);
+    logger.error('Failed to track ad event and deduct wallet', { err: err });
   } finally {
     client.release();
   }

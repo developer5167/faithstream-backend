@@ -1,5 +1,6 @@
 const db = require('../config/db');
 const redisClient = require('../config/redis');
+const logger = require('../config/logger');
 
 // ── Activate on payment ───────────────────────────────────────────────────────
 
@@ -15,7 +16,7 @@ exports.activate = async (userId, start, end) => {
   );
   
   // Invalidate Redis cache instantly
-  await redisClient.del(`sub_status:${userId}`).catch(console.error);
+  await redisClient.del(`sub_status:${userId}`).catch((err) => logger.error('Redis cache invalidation failed', { err }));
 };
 
 // ── Query helpers ─────────────────────────────────────────────────────────────
@@ -28,7 +29,7 @@ exports.hasActiveSubscription = async (userId) => {
     const cached = await redisClient.get(cacheKey);
     if (cached !== null) return cached === 'true';
   } catch (err) {
-    console.error('[Redis] Sub status cache read error:', err.message);
+    logger.error('[Redis] Sub status cache read error', { err: err });
   }
 
   // 2. Cache Miss - Query DB
@@ -44,7 +45,7 @@ exports.hasActiveSubscription = async (userId) => {
   try {
     await redisClient.set(cacheKey, isActive ? 'true' : 'false', { EX: 3600 });
   } catch (err) {
-    console.error('[Redis] Sub status cache write error:', err.message);
+    logger.error('[Redis] Sub status cache write error', { err: err });
   }
 
   return isActive;
@@ -68,7 +69,7 @@ exports.cancel = async (userId) => {
   );
 
   // Invalidate Redis cache instantly
-  await redisClient.del(`sub_status:${userId}`).catch(console.error);
+  await redisClient.del(`sub_status:${userId}`).catch((err) => logger.error('Redis cache invalidation failed', { err }));
 };
 
 // ── Expiry ────────────────────────────────────────────────────────────────────

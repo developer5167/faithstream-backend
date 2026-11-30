@@ -2,6 +2,7 @@ const userRepo = require('../repositories/user.repo');
 const subscriptionRepo = require('../repositories/subscription.repo');
 const { withTransaction } = require('../repositories/tx');
 const { AppError } = require('../utils/errors');
+const logger = require('../config/logger');
 
 class UserService {
   async getUserProfile(userId) {
@@ -60,7 +61,7 @@ class UserService {
     try {
       await require('./session.service').revokeAllSessions(userId);
     } catch (redisError) {
-      console.error('Failed to invalidate sessions in Redis during account deletion', redisError);
+      logger.error('Failed to invalidate sessions in Redis during account deletion', { err: redisError });
     }
   }
 }

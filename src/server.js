@@ -1,17 +1,19 @@
-require('./config/env');
+const { envFile } = require('./config/env');
+const logger = require('./config/logger');
 const { validateEnv } = require('./config/validateEnv');
+
+logger.info(`[Config] Loaded environment from ${envFile}`);
 
 // Fail fast on bad config, before connecting to anything.
 try {
   const { warnings } = validateEnv();
-  warnings.forEach((w) => console.warn(`[Config] WARNING: ${w}`));
+  warnings.forEach((w) => logger.warn(`[Config] WARNING: ${w}`));
 } catch (err) {
-  console.error(`[Config] ${err.message}`);
+  logger.error(`[Config] ${err.message}`);
   process.exit(1);
 }
 
 const app = require('./app');
-const logger = require('./config/logger');
 const shutdown = require('./utils/shutdown');
 const pool = require('./config/db');
 const redisClient = require('./config/redis');
@@ -34,7 +36,7 @@ if (runWorkerHere) {
   require('./workers')
     .startBackgroundWorkers()
     .then((stop) => { stopWorkers = stop; })
-    .catch((err) => logger.error('[Worker] In-process worker failed to start', { error: err.stack }));
+    .catch((err) => logger.error('[Worker] In-process worker failed to start', { err }));
 }
 
 const server = app.listen(process.env.PORT, () => {

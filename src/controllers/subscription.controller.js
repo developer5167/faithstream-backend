@@ -1,5 +1,6 @@
 const subService = require('../services/subscription.service');
 const { sendError, publicMessage, statusOf } = require('../utils/errors');
+const logger = require('../config/logger');
 
 // ── User-facing ───────────────────────────────────────────────────────────────
 
@@ -39,16 +40,11 @@ exports.getStatus = async (req, res) => {
 };
 
 exports.webhook = async (req, res) => {
-  // Debug: log what Razorpay is sending so we can diagnose issues
-  console.log('[Webhook] Received. Content-Type:', req.headers['content-type']);
-  console.log('[Webhook] Signature header:', req.headers['x-razorpay-signature']);
-  console.log('[Webhook] Body type:', typeof req.body, 'Is Buffer:', Buffer.isBuffer(req.body));
-
   try {
     await subService.handleWebhook(req);
     res.json({ ok: true });
   } catch (err) {
-    console.error('[Webhook Error]', err.message);
+    logger.error('[Webhook Error]', { err: err });
     sendError(res, err);
   }
 };

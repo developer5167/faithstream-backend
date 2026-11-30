@@ -1,5 +1,6 @@
 const userService = require('../services/user.service');
 const { publicMessage, statusOf } = require('../utils/errors');
+const logger = require('../config/logger');
 
 class UserController {
   async getProfile(req, res) {
@@ -13,7 +14,7 @@ class UserController {
         message: 'Profile retrieved successfully'
       });
     } catch (error) {
-      console.error('Error getting profile:', error);
+      logger.error('Error getting profile', { err: error });
       res.status(statusOf(error, 500)).json({
         success: false,
         message: 'Failed to get profile',
@@ -40,7 +41,7 @@ class UserController {
         message: 'Profile updated successfully'
       });
     } catch (error) {
-      console.error('Error updating profile:', error);
+      logger.error('Error updating profile', { err: error });
       res.status(statusOf(error, 500)).json({
         success: false,
         message: 'Failed to update profile',
@@ -58,7 +59,7 @@ class UserController {
         message: 'Account deleted successfully. We are sorry to see you go.',
       });
     } catch (error) {
-      console.error('Error deleting account:', error);
+      logger.error('Error deleting account', { err: error });
       res.status(statusOf(error, 500)).json({
         success: false,
         message: 'Failed to delete account',

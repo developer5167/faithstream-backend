@@ -1,3 +1,4 @@
+const requestContext = require('../config/requestContext');
 const jwtUtil = require('../utils/jwt.util');
 const redisClient = require('../config/redis');
 
@@ -16,6 +17,7 @@ module.exports = async (req, res, next) => {
       (await redisClient.get(`bl_token:${token}`)) ||
       (await redisClient.get(`bl_session:${decoded.sessionId}`));
     req.user = revoked ? null : decoded;
+    if (req.user) requestContext.setUser(req.user.id);
   } catch {
     req.user = null;
   }

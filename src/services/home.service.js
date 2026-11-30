@@ -4,6 +4,7 @@ const artistRepo = require('../repositories/artist.repo');
 const recentlyPlayedRepo = require('../repositories/recentlyPlayed.repo');
 const followRepo = require('../repositories/follow.repo');
 const redisClient = require('../config/redis');
+const logger = require('../config/logger');
 
 exports.getHomeFeed = async (userId = null) => {
   const cacheKey = `home_feed_${userId || 'guest'}`;
@@ -15,7 +16,7 @@ exports.getHomeFeed = async (userId = null) => {
       return JSON.parse(cachedData); // Return instantly if cached
     }
   } catch (err) {
-    console.error('[Redis] Home feed cache get error:', err.message);
+    logger.error('[Redis] Home feed cache get error', { err: err });
   }
 
   // 2. Cache Miss - Fetch from Database
@@ -50,7 +51,7 @@ exports.getHomeFeed = async (userId = null) => {
   try {
     await redisClient.set(cacheKey, JSON.stringify(feed), { EX: 300 });
   } catch (err) {
-    console.error('[Redis] Home feed cache set error:', err.message);
+    logger.error('[Redis] Home feed cache set error', { err: err });
   }
 
   return feed;

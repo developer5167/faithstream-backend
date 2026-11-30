@@ -6,6 +6,7 @@ const jwt = require('../utils/jwt.util');
 const otpService = require('./otp.service');
 const notificationService = require('./notification.service');
 const { AppError } = require('../utils/errors');
+const logger = require('../config/logger');
 
 exports.requestArtist = async (userId, data) => {
   const existing = await artistRepo.findByUserId(userId);
@@ -67,7 +68,7 @@ exports.approveArtist = async (userId, adminId) => {
     'Congratulations!',
     `Your artist application for "${artist_name}" has been approved! You can now start uploading music.`,
     { type: 'ARTIST_APPROVAL_SUCCESS', artistId: user_id }
-  ).catch(err => console.error('[ArtistService] Approval notification failed:', err.message));
+  ).catch(err => logger.error('[ArtistService] Approval notification failed', { err: err }));
 };
 
 exports.rejectArtist = async (userId, reason) => {
@@ -80,7 +81,7 @@ exports.rejectArtist = async (userId, reason) => {
     'Artist Application Status',
     `Your application has been reviewed. Status: Rejected. Reason: ${reason || 'Not specified'}.`,
     { type: 'ARTIST_APPROVAL_REJECT', reason: reason || '' }
-  ).catch(err => console.error('[ArtistService] Rejection notification failed:', err.message));
+  ).catch(err => logger.error('[ArtistService] Rejection notification failed', { err: err }));
 };
 
 exports.getVerifiedArtists = async (options = {}) => {
@@ -163,7 +164,7 @@ exports.createArtistAccount = async (adminId, { name, email, artist_name, bio })
 
   // Send welcome email with credentials to artist (non-blocking — don't fail if email fails)
   otpService.sendArtistCredentials({ name, email, password: tempPassword }).catch(err => {
-    console.error('[ArtistService] Failed to send credentials email:', err.message);
+    logger.error('[ArtistService] Failed to send credentials email', { err: err });
   });
 
   return result;

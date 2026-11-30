@@ -1,5 +1,6 @@
 const searchRepo = require('../repositories/search.repo');
 const redisClient = require('../config/redis');
+const logger = require('../config/logger');
 
 class SearchService {
   async performSearch(query) {
@@ -11,7 +12,7 @@ class SearchService {
       const cached = await redisClient.get(cacheKey);
       if (cached) return JSON.parse(cached);
     } catch (err) {
-      console.error('[Redis] Search cache read error:', err.message);
+      logger.error('[Redis] Search cache read error', { err: err });
     }
 
     const [artistRows, albumRows, songRows] = await Promise.all([
@@ -65,7 +66,7 @@ class SearchService {
     try {
       await redisClient.set(cacheKey, JSON.stringify(results), { EX: 600 });
     } catch (err) {
-      console.error('[Redis] Search cache write error:', err.message);
+      logger.error('[Redis] Search cache write error', { err: err });
     }
 
     return results;

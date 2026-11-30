@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const logger = require('../config/logger');
 
 exports.create = async (data) => {
   const res = await db.query(
@@ -264,7 +265,7 @@ exports.getTopArtistsByStreams = async (limit = 10) => {
     );
     return res.rows;
   } catch (error) {
-    console.error('[ArtistRepo] Error in getTopArtistsByStreams:', error);
+    logger.error('[ArtistRepo] Error in getTopArtistsByStreams', { err: error });
     throw error;
   }
 };
@@ -295,7 +296,7 @@ exports.getDashboardStats = async (userId) => {
       follower_count: parseInt(row.follower_count) || 0,
     };
   } catch (error) {
-    console.error('[ArtistRepo] Error in getDashboardStats:', error);
+    logger.error('[ArtistRepo] Error in getDashboardStats', { err: error });
     throw error;
   }
 };

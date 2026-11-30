@@ -55,6 +55,7 @@ exports.uploadFile = async (localPath, key, contentType) => {
 };
 
 const { mediaPrefix: envPrefix, appEnv } = require('../config/appEnv');
+const logger = require('../config/logger');
 const bucketUrlBase = () => `https://${process.env.AWS_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/`;
 
 // Only user media lives under these folders. Deletion helpers refuse
@@ -89,7 +90,7 @@ exports.toKey = (urlOrKey) => {
 /** Delete a media object by key. Non-media keys are refused, not deleted. */
 exports.deleteMediaKey = async (key) => {
   if (!exports.isMediaKey(key)) {
-    console.warn(`[S3 Util] Refusing to delete non-media key: ${key}`);
+    logger.warn(`[S3 Util] Refusing to delete non-media key: ${key}`);
     return false;
   }
   await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
@@ -105,12 +106,12 @@ exports.deleteFromS3ByUrl = async (url) => {
   try {
     const key = exports.keyFromUrl(url);
     if (!key) {
-      console.log(`[S3 Util] URL ${url} is not from standard bucket format. Skipping.`);
+      logger.info(`[S3 Util] URL ${url} is not from standard bucket format. Skipping.`);
       return;
     }
-    if (await exports.deleteMediaKey(key)) console.log(`[S3 Util] Deleted Object: ${key}`);
+    if (await exports.deleteMediaKey(key)) logger.info(`[S3 Util] Deleted Object: ${key}`);
   } catch (err) {
-    console.error(`[S3 Util] Error deleting ${url} from S3:`, err);
+    logger.error(`[S3 Util] Error deleting ${url} from S3`, { err: err });
   }
 };
 

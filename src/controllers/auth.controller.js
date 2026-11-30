@@ -1,6 +1,7 @@
 const authService = require('../services/auth.service');
 const { validateRegister, validateLogin } = require('../validators/auth.validator');
 const { AppError, sendError } = require('../utils/errors');
+const logger = require('../config/logger');
 
 exports.register = async (req, res) => {
   try {
@@ -146,7 +147,7 @@ exports.webLogout = async (req, res) => {
     const token = req.cookies?.token;
     if (token && req.user) await authService.logout(req.user.id, token);
   } catch (err) {
-    console.error('Web logout error:', err.message);
+    logger.error('Web logout error', { err: err });
   }
   clearWebSessionCookies(res);
   res.json({ message: 'Logged out successfully' });

@@ -1,5 +1,6 @@
 const complaintService = require('../services/complaint.service');
 const { statusOf } = require('../utils/errors');
+const logger = require('../config/logger');
 
 exports.createComplaint = async (req, res) => {
   try {
@@ -15,7 +16,7 @@ exports.createComplaint = async (req, res) => {
     );
     res.json({ message: 'Complaint submitted' });
   } catch (err) {
-    console.error('Error creating complaint:', err);
+    logger.error('Error creating complaint', { err: err });
     res.status(statusOf(err, 500)).json({ error: 'Failed to submit complaint' });
   }
 };
@@ -25,7 +26,7 @@ exports.getMyComplaints = async (req, res) => {
     const complaints = await complaintService.getByUser(req.user.id);
     res.json(complaints);
   } catch (err) {
-    console.error('Error fetching complaints:', err);
+    logger.error('Error fetching complaints', { err: err });
     res.status(statusOf(err, 500)).json({ error: 'Failed to fetch complaints' });
   }
 };
@@ -35,7 +36,7 @@ exports.getComplaints = async (req, res) => {
     const complaints = await complaintService.getOpenComplaints();
     res.json(complaints);
   } catch (err) {
-    console.error('Error fetching complaints:', err);
+    logger.error('Error fetching complaints', { err: err });
     res.status(statusOf(err, 500)).json({ error: 'Failed to fetch complaints' });
   }
 };
@@ -50,7 +51,7 @@ exports.resolveComplaint = async (req, res) => {
     );
     res.json({ message: 'Complaint resolved' });
   } catch (err) {
-    console.error('Error resolving complaint:', err);
+    logger.error('Error resolving complaint', { err: err });
     res.status(statusOf(err, 500)).json({ error: 'Failed to resolve complaint' });
   }
 };
@@ -65,7 +66,7 @@ exports.searchSongs = async (req, res) => {
 
     res.json(await complaintService.searchSongsForAdmin(q.trim()));
   } catch (err) {
-    console.error('Error searching songs:', err);
+    logger.error('Error searching songs', { err: err });
     res.status(statusOf(err, 500)).json({ error: 'Failed to search songs' });
   }
 };
@@ -80,7 +81,7 @@ exports.linkContent = async (req, res) => {
     await complaintService.linkContent(complaint_id, content_id, content_type || 'SONG');
     res.json({ message: 'Content linked to complaint' });
   } catch (err) {
-    console.error('Error linking content:', err);
+    logger.error('Error linking content', { err: err });
     res.status(statusOf(err, 500)).json({ error: 'Failed to link content' });
   }
 };

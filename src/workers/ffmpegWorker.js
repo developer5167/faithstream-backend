@@ -112,6 +112,7 @@ async function start() {
 module.exports = { start, transcode, ffmpegArgs };
 
 if (require.main === module) {
+  logger.setService('transcoder');
   const shutdown = require('../utils/shutdown');
   shutdown.installSignalHandlers();
   shutdown.onShutdown('database', () => pool.end());

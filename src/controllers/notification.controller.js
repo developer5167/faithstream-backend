@@ -1,5 +1,6 @@
 const notificationService = require('../services/notification.service');
 const { statusOf } = require('../utils/errors');
+const logger = require('../config/logger');
 
 exports.registerToken = async (req, res) => {
   try {
@@ -13,7 +14,7 @@ exports.registerToken = async (req, res) => {
     await notificationService.registerDeviceToken(userId, fcm_token);
     res.json({ success: true, message: 'FCM token registered successfully' });
   } catch (error) {
-    console.error('[Notification Controller] Error registering token:', error);
+    logger.error('[Notification Controller] Error registering token', { err: error });
     res.status(statusOf(error, 500)).json({ success: false, message: 'Server error registering token' });
   }
 };
@@ -31,7 +32,7 @@ exports.sendTestNotification = async (req, res) => {
     
     res.json({ success: true, message: 'Test notification sent successfully' });
   } catch (error) {
-    console.error('[Notification Controller] Error sending test notification:', error);
+    logger.error('[Notification Controller] Error sending test notification', { err: error });
     res.status(statusOf(error, 500)).json({ success: false, message: 'Server error sending test notification' });
   }
 };
@@ -45,7 +46,7 @@ exports.getNotifications = async (req, res) => {
     const result = await notificationService.listForUser(userId, { page, limit });
     res.json({ success: true, ...result });
   } catch (error) {
-    console.error('[Notification Controller] Error fetching notifications:', error);
+    logger.error('[Notification Controller] Error fetching notifications', { err: error });
     res.status(statusOf(error, 500)).json({ success: false, message: 'Server error fetching notifications' });
   }
 };
@@ -62,7 +63,7 @@ exports.markAsRead = async (req, res) => {
 
     res.json({ success: true, notification });
   } catch (error) {
-    console.error('[Notification Controller] Error marking notification as read:', error);
+    logger.error('[Notification Controller] Error marking notification as read', { err: error });
     res.status(statusOf(error, 500)).json({ success: false, message: 'Server error marking notification as read' });
   }
 };
@@ -73,7 +74,7 @@ exports.markAllAsRead = async (req, res) => {
     await notificationService.markAllAsRead(userId);
     res.json({ success: true, message: 'All notifications marked as read' });
   } catch (error) {
-    console.error('[Notification Controller] Error marking all notifications as read:', error);
+    logger.error('[Notification Controller] Error marking all notifications as read', { err: error });
     res.status(statusOf(error, 500)).json({ success: false, message: 'Server error marking all notifications as read' });
   }
 };

@@ -1,5 +1,6 @@
 const playlistService = require('../services/playlist.service');
 const { publicMessage, statusOf } = require('../utils/errors');
+const logger = require('../config/logger');
 
 class PlaylistController {
   // GET /playlists - Get all user playlists
@@ -14,7 +15,7 @@ class PlaylistController {
         message: 'Playlists retrieved successfully'
       });
     } catch (error) {
-      console.error('Error getting playlists:', error);
+      logger.error('Error getting playlists', { err: error });
       res.status(statusOf(error, 500)).json({
         success: false,
         message: 'Failed to get playlists',
@@ -37,7 +38,7 @@ class PlaylistController {
         message: 'Playlist retrieved successfully'
       });
     } catch (error) {
-      console.error('Error getting playlist:', error);
+      logger.error('Error getting playlist', { err: error });
       const statusCode = error.message.includes('not found') ? 404 : 500;
       res.status(statusCode).json({
         success: false,
@@ -73,7 +74,7 @@ class PlaylistController {
         message: 'Playlist created successfully'
       });
     } catch (error) {
-      console.error('Error creating playlist:', error);
+      logger.error('Error creating playlist', { err: error });
       res.status(statusOf(error, 500)).json({
         success: false,
         message: publicMessage(error, 'Failed to create playlist'),
@@ -103,7 +104,7 @@ class PlaylistController {
         message: 'Playlist updated successfully'
       });
     } catch (error) {
-      console.error('Error updating playlist:', error);
+      logger.error('Error updating playlist', { err: error });
       const statusCode = error.message.includes('not found') ? 404 : 500;
       res.status(statusCode).json({
         success: false,
@@ -126,7 +127,7 @@ class PlaylistController {
         message: 'Playlist deleted successfully'
       });
     } catch (error) {
-      console.error('Error deleting playlist:', error);
+      logger.error('Error deleting playlist', { err: error });
       const statusCode = error.message.includes('not found') ? 404 : 500;
       res.status(statusCode).json({
         success: false,
@@ -157,7 +158,7 @@ class PlaylistController {
         message: 'Song added to playlist'
       });
     } catch (error) {
-      console.error('Error adding song to playlist:', error);
+      logger.error('Error adding song to playlist', { err: error });
       const statusCode = error.message.includes('not found') ? 404 : 500;
       res.status(statusCode).json({
         success: false,
@@ -180,7 +181,7 @@ class PlaylistController {
         message: 'Song removed from playlist'
       });
     } catch (error) {
-      console.error('Error removing song from playlist:', error);
+      logger.error('Error removing song from playlist', { err: error });
       const statusCode = error.message.includes('not found') ? 404 : 500;
       res.status(statusCode).json({
         success: false,

@@ -2,6 +2,7 @@ const songRepo = require('../repositories/song.repo');
 const notificationService = require('./notification.service');
 const adminLog = require('../repositories/adminAction.repo');
 const { AppError } = require('../utils/errors');
+const logger = require('../config/logger');
 
 /**
  * Service to handle identification and merging of duplicate songs.
@@ -43,7 +44,7 @@ exports.mergeSongs = async (masterId, duplicateId, adminId) => {
             '📈 Song Stats Updated',
             `Good news! We found a duplicate of your song "${masterSong.title}" and merged its streams and favorites into your version.`,
             { type: 'song_merged_master', song_id: masterId }
-        ).catch(err => console.error('Failed to notify master artist:', err));
+        ).catch(err => logger.error('Failed to notify master artist', { err: err }));
     }
 
     // Notify duplicate uploader
@@ -53,7 +54,7 @@ exports.mergeSongs = async (masterId, duplicateId, adminId) => {
             '🚫 Content Removal Notice',
             `Your upload of "${duplicateSong.title}" was identified as a duplicate/copyrighted work and has been removed. All counts have been moved to the original owner.`,
             { type: 'song_merged_duplicate', song_id: masterId }
-        ).catch(err => console.error('Failed to notify duplicate artist:', err));
+        ).catch(err => logger.error('Failed to notify duplicate artist', { err: err }));
     }
 
     return { message: 'Songs merged successfully' };

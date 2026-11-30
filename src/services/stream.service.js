@@ -8,6 +8,7 @@ const redisClient = require('../config/redis');
 const jwtUtil = require('../utils/jwt.util');
 const { AppError } = require('../utils/errors');
 const { publicApiUrl } = require('../config/appEnv');
+const logger = require('../config/logger');
 
 // ── Play counting (artists are paid per counted play) ──────────────────────
 //
@@ -132,7 +133,7 @@ exports.logPlay = async (userId, songId, durationSeconds) => {
       const key = dailyPlaysKey(userId, songId);
       await redisClient.multi().incr(key).expire(key, 26 * 3600).exec(); // outlives the UTC day
     } catch (err) {
-      console.error('Daily play counter error:', err.message);
+      logger.error('Daily play counter error', { err: err });
     }
   }
   return verdict;

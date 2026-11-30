@@ -1,5 +1,6 @@
 const appConfigService = require('../services/appConfig.service');
 const { statusOf } = require('../utils/errors');
+const logger = require('../config/logger');
 
 /**
  * Get all app configurations for admin review
@@ -9,7 +10,7 @@ exports.getAllAppConfigs = async (req, res) => {
         const configs = await appConfigService.getAll();
         res.json({ success: true, configs });
     } catch (error) {
-        console.error('[AdminConfigController] Error fetching configs:', error);
+        logger.error('[AdminConfigController] Error fetching configs', { err: error });
         res.status(statusOf(error, 500)).json({ success: false, message: 'Server error fetching app configurations' });
     }
 };
@@ -34,7 +35,7 @@ exports.updateAppConfig = async (req, res) => {
         });
 
     } catch (error) {
-        console.error('[AdminConfigController] Error updating config:', error);
+        logger.error('[AdminConfigController] Error updating config', { err: error });
         res.status(statusOf(error, 500)).json({ success: false, message: 'Server error updating app configuration' });
     }
 };

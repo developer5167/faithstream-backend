@@ -7,6 +7,7 @@ const redisClient = require('../config/redis');
 const notificationService = require('./notification.service');
 const { AppError } = require('../utils/errors');
 const { publicApiUrl } = require('../config/appEnv');
+const logger = require('../config/logger');
 
 const RAZORPAY_KEY_ID     = process.env.RAZORPAY_KEY_ID;
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;
@@ -73,7 +74,7 @@ exports.createOrder = async (userId) => {
       key_id: RAZORPAY_KEY_ID,
     };
   } catch (err) {
-    console.error('[Subscription] createOrder failed:', err.response?.data || err.message);
+    logger.error('[Subscription] createOrder failed', { err: err });
     throw new AppError('Failed to create payment order');
   }
 };
@@ -96,7 +97,7 @@ exports.verifyPayment = async (userId, { razorpay_order_id, razorpay_payment_id,
       exports._razorpayGet(`payments/${encodeURIComponent(razorpay_payment_id)}`),
     ]);
   } catch (err) {
-    console.error('[Subscription] Razorpay lookup failed:', err.response?.data || err.message);
+    logger.error('[Subscription] Razorpay lookup failed', { err: err });
     throw new AppError('Could not confirm the payment with Razorpay. Please try again.', 502);
   }
   if (order?.notes?.user_id !== userId || order?.notes?.plan !== 'PREMIUM') {
@@ -148,10 +149,10 @@ exports.createPaymentLink = async (userId) => {
   } catch (err) {
     // Never hand users a fake payment link outside development
     if (process.env.NODE_ENV !== 'development') {
-      console.error('[Subscription] createPaymentLink failed:', err.response?.data || err.message);
+      logger.error('[Subscription] createPaymentLink failed', { err: err });
       throw new AppError('Payments are temporarily unavailable. Please try again later.', 502);
     }
-    console.warn('[Subscription] Razorpay not configured — returning mock payment link (development only)');
+    logger.warn('[Subscription] Razorpay not configured — returning mock payment link (development only)');
     return {
       payment_link_id: `mock_${Date.now()}`,
       payment_url: `https://rzp.io/l/mock-faithstream`,
@@ -214,7 +215,7 @@ exports.handleWebhook = async (req) => {
   if (!payment || !notes.user_id || notes.plan !== 'PREMIUM') return { ignored: evtName };
 
   const result = await applyPremiumPayment({ userId: notes.user_id, payment });
-  console.log(`[Subscription Webhook] ${evtName} for user ${notes.user_id}: ${result.applied ? 'applied' : 'already applied'}`);
+  logger.info(`[Subscription Webhook] ${evtName} for user ${notes.user_id}: ${result.applied ? 'applied' : 'already applied'}`);
   return result;
 };
 
@@ -244,7 +245,7 @@ exports.revokePremium = async (userId) => {
 
 exports.expireSubscriptions = async () => {
   const expired = await subRepo.expireOverdue();
-  console.log(`[Subscription Expiry] Expired ${expired.length} subscription(s)`);
+  logger.info(`[Subscription Expiry] Expired ${expired.length} subscription(s)`);
   // TODO: send push notifications to expired.map(r => r.user_id)
   return expired;
 };

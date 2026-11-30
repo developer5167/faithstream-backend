@@ -6,18 +6,21 @@
  * Run at least one alongside the API. On a single small instance you can
  * instead set RUN_WORKER_IN_API=true and the API process runs this too.
  */
-require('./config/env');
+const { envFile } = require('./config/env');
+const logger = require('./config/logger');
 const { validateEnv } = require('./config/validateEnv');
+
+logger.setService('worker');
+logger.info(`[Config] Loaded environment from ${envFile}`);
 
 try {
   const { warnings } = validateEnv(process.env, { service: 'worker' });
-  warnings.forEach((w) => console.warn(`[Config] WARNING: ${w}`));
+  warnings.forEach((w) => logger.warn(`[Config] WARNING: ${w}`));
 } catch (err) {
-  console.error(`[Config] ${err.message}`);
+  logger.error(`[Config] ${err.message}`);
   process.exit(1);
 }
 
-const logger = require('./config/logger');
 const shutdown = require('./utils/shutdown');
 const pool = require('./config/db');
 const redisClient = require('./config/redis');
@@ -32,6 +35,6 @@ shutdown.onShutdown('queues', closeQueues);
 startBackgroundWorkers()
   .then((stop) => shutdown.onShutdown('background workers', stop))
   .catch((err) => {
-    logger.error('[Worker] Failed to start', { error: err.stack });
+    logger.error('[Worker] Failed to start', { err });
     shutdown.shutdown('startup failure', 1);
   });

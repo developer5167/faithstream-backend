@@ -162,6 +162,22 @@ worker is running runs when one starts (instead of being skipped). A job
 that throws is retried with exponential backoff; failed jobs are kept for
 30 days. Every job must be safe to run twice.
 
+## Logs
+Everything logs through `src/config/logger.js` to stdout (a test forbids
+`console.*` in `src/`). Production writes one JSON object per line;
+development prints readable text (`LOG_FORMAT=json|pretty`, `LOG_LEVEL`).
+- Each line has `service` (api, worker, transcoder); inside a request also
+  `requestId` and `userId`. The request id comes from a valid incoming
+  `X-Request-Id` or is generated, and is returned in the `X-Request-Id`
+  response header and in the body of 500 responses. Search the logs for it
+  when a user reports an error.
+- One line per request (`requestLogger`): method, URL, status, duration.
+  Query values under secret-looking names (`?token=`) are redacted.
+- Values under secret-looking keys (password, token, otp, account_number,
+  upi_id, …) are written as `[redacted]`; errors as name, message, code and
+  stack. Pass details as fields (`logger.error('Payout failed', { err })`)
+  and keep emails and tokens out of message text.
+
 ## Security model (summary)
 - Access JWT 1 h + refresh JWT 30 d, a session id per device, and a Redis
   blocklist for revoked tokens and sessions. Admin rights are re-checked in

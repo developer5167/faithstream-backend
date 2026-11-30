@@ -4,6 +4,7 @@ const songRepo = require('../repositories/song.repo');
 const adminLog = require('../repositories/adminAction.repo');
 const userRepo = require('../repositories/user.repo');
 const notificationService = require('./notification.service');
+const logger = require('../config/logger');
 
 
 exports.createAlbum = async (artistId, data) => {
@@ -58,7 +59,7 @@ exports.approveAlbum = async (albumId) => {
       '✅ Album Approved',
       `Great news! Your album "${album.title}" is now live.`,
       { type: 'album_approved', album_id: album.id }
-    ).catch(err => console.error('Failed to notify artist:', err));
+    ).catch(err => logger.error('Failed to notify artist', { err: err }));
   }
 };
 
@@ -78,7 +79,7 @@ exports.rejectAlbum = async (albumId, reason, adminId) => {
       '❌ Album Review Update',
       `Your album "${album.title}" was rejected and removed. Reason: ${reason || 'Not specified'}`,
       { type: 'album_rejected', album_title: album.title }
-    ).catch(err => console.error('Failed to notify artist:', err));
+    ).catch(err => logger.error('Failed to notify artist', { err: err }));
   }
 
   // 3. Wipe all song files from S3

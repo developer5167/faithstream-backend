@@ -1,5 +1,6 @@
 const songService = require('../services/song.service');
 const { sendError } = require('../utils/errors');
+const logger = require('../config/logger');
 
 exports.createSong = async (req, res) => {
   try {
@@ -12,7 +13,7 @@ exports.createSong = async (req, res) => {
     const song = await songService.createSong(artistId, req.body);
     res.json(song);
   } catch (error) {
-    console.error('Error creating song:', error);
+    logger.error('Error creating song', { err: error });
     sendError(res, error);
   }
 };

@@ -2,6 +2,7 @@ const admin = require('firebase-admin');
 const path = require('path');
 const fcmTokenRepo = require('../repositories/fcm-token.repo');
 const notificationRepo = require('../repositories/notification.repo');
+const logger = require('../config/logger');
 
 let isInitialized = false;
 
@@ -16,7 +17,7 @@ function _ensureInitialized() {
 
   const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH;
   if (!serviceAccountPath) {
-    console.warn('[Notification] FIREBASE_SERVICE_ACCOUNT_PATH not set in .env. Push notifications disabled.');
+    logger.warn('[Notification] FIREBASE_SERVICE_ACCOUNT_PATH not set in .env. Push notifications disabled.');
     return false;
   }
 
@@ -27,18 +28,18 @@ function _ensureInitialized() {
       absolutePath = path.resolve(__dirname, '../../', absolutePath);
     }
     
-    console.log(`[Notification] Loading Firebase service account from: ${absolutePath}`);
+    logger.info(`[Notification] Loading Firebase service account from: ${absolutePath}`);
     
     const serviceAccount = require(absolutePath);
     admin.initializeApp({
       credential: admin.credential.cert(serviceAccount),
       projectId: serviceAccount.project_id
     });
-    console.log('[Notification] Firebase Admin SDK initialized successfully for project:', serviceAccount.project_id);
+    logger.info('[Notification] Firebase Admin SDK initialized', { project: serviceAccount.project_id });
     isInitialized = true;
     return true;
   } catch (error) {
-    console.error('[Notification] Failed to initialize Firebase Admin SDK:', error.message);
+    logger.error('[Notification] Failed to initialize Firebase Admin SDK', { err: error });
     return false;
   }
 }
@@ -52,7 +53,7 @@ exports.sendToUser = async (userId, title, body, data = {}) => {
   try {
     const token = await fcmTokenRepo.getToken(userId);
     if (!token) {
-      console.log(`[Notification] No FCM token found for user: ${userId}`);
+      logger.info(`[Notification] No FCM token found for user: ${userId}`);
       return;
     }
 
@@ -69,7 +70,7 @@ exports.sendToUser = async (userId, title, body, data = {}) => {
     };
 
     const response = await admin.messaging().send(message);
-    console.log(`[Notification] Successfully sent to user ${userId}:`, response);
+    logger.info(`[Notification] Sent to user ${userId}`, { messageId: response });
 
     // Persist to database for history
     await notificationRepo.create({
@@ -81,12 +82,12 @@ exports.sendToUser = async (userId, title, body, data = {}) => {
 
     return response;
   } catch (error) {
-    console.error(`[Notification] Error sending to user ${userId}:`, error.message);
+    logger.error(`[Notification] Error sending to user ${userId}`, { err: error });
     
     // If token is invalid/unregistered, delete it from our DB
     if (error.code === 'messaging/invalid-registration-token' || 
         error.code === 'messaging/registration-token-not-registered') {
-      console.log(`[Notification] Token invalid for user ${userId}, deleting from DB.`);
+      logger.info(`[Notification] Token invalid for user ${userId}, deleting from DB.`);
       await fcmTokenRepo.deleteToken(userId);
     }
   }
@@ -102,7 +103,7 @@ exports.sendToUsers = async (userIds, title, body, data = {}) => {
   try {
     const tokens = await fcmTokenRepo.getTokens(userIds);
     if (tokens.length === 0) {
-      console.log(`[Notification] No FCM tokens found for the specified users.`);
+      logger.info(`[Notification] No FCM tokens found for the specified users.`);
       return;
     }
 
@@ -119,7 +120,7 @@ exports.sendToUsers = async (userIds, title, body, data = {}) => {
     };
 
     const response = await admin.messaging().sendEachForMulticast(message);
-    console.log(`[Notification] Multicast sent. Success: ${response.successCount}, Failure: ${response.failureCount}`);
+    logger.info(`[Notification] Multicast sent. Success: ${response.successCount}, Failure: ${response.failureCount}`);
     
     // Persist to database for history (only for successful ones or all? Usually all intended recipients)
     // We persist for all intended recipients so they see it in their inbox even if FCM failed temporarily
@@ -141,7 +142,7 @@ exports.sendToUsers = async (userIds, title, body, data = {}) => {
           if (error.code === 'messaging/invalid-registration-token' || 
               error.code === 'messaging/registration-token-not-registered') {
             const invalidToken = tokens[idx];
-            console.log(`[Notification] Token ${invalidToken} is invalid, consider manual cleanup.`);
+            logger.info('[Notification] A device token is no longer valid');
             // Note: In a real app we'd map back token -> user_id for cleanup
           }
         }
@@ -150,7 +151,7 @@ exports.sendToUsers = async (userIds, title, body, data = {}) => {
 
     return response;
   } catch (error) {
-    console.error(`[Notification] Error in multicast send:`, error.message);
+    logger.error(`[Notification] Error in multicast send`, { err: error });
   }
 };
 
@@ -174,10 +175,10 @@ exports.sendToTopic = async (topic, title, body, data = {}) => {
     };
 
     const response = await admin.messaging().send(message);
-    console.log(`[Notification] Successfully sent to topic ${topic}:`, response);
+    logger.info(`[Notification] Sent to topic ${topic}`, { messageId: response });
     return response;
   } catch (error) {
-    console.error(`[Notification] Error sending to topic ${topic}:`, error.message);
+    logger.error(`[Notification] Error sending to topic ${topic}`, { err: error });
   }
 };
 

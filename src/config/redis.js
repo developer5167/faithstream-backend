@@ -2,6 +2,7 @@ const { createClient } = require('redis');
 require('./env');
 
 const redisUrl = require('./redisUrl')();
+const logger = require('./logger');
 
 // Initialize Redis client
 const redisClient = createClient({
@@ -9,13 +10,13 @@ const redisClient = createClient({
 });
 
 redisClient.on('error', (err) => {
-  console.error('[Redis] Client Error:', err.message);
+  logger.error('[Redis] Client Error', { err: err });
 });
 
 redisClient.on('connect', () => {
   // Mask password for safety
   const safeUrl = redisUrl ? redisUrl.replace(/:[^:@]+@/, ':****@') : 'undefined';
-  console.log('[Redis] Connected successfully to:', safeUrl);
+  logger.info('[Redis] Connected', { url: safeUrl });
 });
 
 // Connect immediately
@@ -23,7 +24,7 @@ redisClient.on('connect', () => {
   try {
     await redisClient.connect();
   } catch (err) {
-    console.error('[Redis] Initial connection error:', err.message);
+    logger.error('[Redis] Initial connection error', { err: err });
   }
 })();
 

@@ -2,6 +2,7 @@ const streamService = require('../services/stream.service');
 const sessionService = require('../services/session.service');
 const jwtUtil = require('../utils/jwt.util');
 const { sendError, statusOf } = require('../utils/errors');
+const logger = require('../config/logger');
 
 exports.getStreamUrl = async (req, res) => {
   const url = await streamService.getStreamUrl(
@@ -52,7 +53,7 @@ exports.logStream = async (req, res) => {
     const verdict = await streamService.logPlay(userId, songId, duration);
     res.json({ ok: true, counted: verdict === 'counted' });
   } catch (error) {
-    console.error('Play logging error:', error);
+    logger.error('Play logging error', { err: error });
     res.status(statusOf(error, 500)).json({ error: 'Internal Server Error' });
   }
 };

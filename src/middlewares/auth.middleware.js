@@ -1,3 +1,4 @@
+const requestContext = require('../config/requestContext');
 const jwtUtil = require('../utils/jwt.util');
 const redisClient = require('../config/redis');
 
@@ -34,6 +35,7 @@ module.exports = async (req, res, next) => {
     }
 
     req.user = decoded;
+    requestContext.setUser(decoded.id);
     next();
   } catch (err) {
     return res.status(401).json({ error: 'Invalid or expired token' });

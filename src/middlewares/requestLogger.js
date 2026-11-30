@@ -1,44 +1,28 @@
 const logger = require('../config/logger');
 
 /**
- * Request Logger Middleware
- * Logs every API request with method, URL, status code, response time, and client IP.
- * Automatically flags slow requests (>1000ms) as warnings.
+ * One log line per request: method, path (secret query values redacted, e.g.
+ * HLS ?token=), status, duration, client IP, user. 5xx → error, 4xx and
+ * requests slower than 1s → warn, health checks → debug, the rest → info.
  */
+const HEALTH = /^\/api(\/v1)?\/health\b/;
+
 module.exports = (req, res, next) => {
-  const start = Date.now();
+  const start = process.hrtime.bigint();
 
-  // When the response finishes, log the details
   res.on('finish', () => {
-    const duration = Date.now() - start;
-    const { method, originalUrl } = req;
-    const { statusCode } = res;
-    const ip = req.ip || req.connection?.remoteAddress || 'unknown';
+    const durationMs = Math.round(Number(process.hrtime.bigint() - start) / 1e6);
+    const url = logger.redactUrl(req.originalUrl);
+    const { statusCode: status } = res;
+    const meta = { method: req.method, url, status, durationMs, ip: req.ip };
+    if (req.user?.id) meta.userId = req.user.id;
 
-    const logData = {
-      method,
-      url: originalUrl,
-      status: statusCode,
-      duration: `${duration}ms`,
-      ip,
-    };
-
-    // Add user ID if authenticated
-    if (req.user?.id) {
-      logData.userId = req.user.id;
-    }
-
-    // Choose log level based on status and speed
-    if (statusCode >= 500) {
-      logger.error(`${method} ${originalUrl} ${statusCode} — ${duration}ms`, logData);
-    } else if (statusCode >= 400) {
-      logger.warn(`${method} ${originalUrl} ${statusCode} — ${duration}ms`, logData);
-    } else if (duration > 1000) {
-      // Flag slow requests as warnings even if they succeed
-      logger.warn(`⚠️ SLOW ${method} ${originalUrl} ${statusCode} — ${duration}ms`, logData);
-    } else {
-      logger.info(`${method} ${originalUrl} ${statusCode} — ${duration}ms`, logData);
-    }
+    const line = `${req.method} ${url} ${status} ${durationMs}ms`;
+    if (status >= 500) logger.error(line, meta);
+    else if (status >= 400) logger.warn(line, meta);
+    else if (durationMs > 1000) logger.warn(`SLOW ${line}`, meta);
+    else if (HEALTH.test(req.originalUrl)) logger.debug(line, meta); // polled every few seconds
+    else logger.info(line, meta);
   });
 
   next();

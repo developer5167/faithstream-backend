@@ -1,5 +1,6 @@
 const songSuggestionService = require('../services/songSuggestion.service');
 const { sendError } = require('../utils/errors');
+const logger = require('../config/logger');
 
 exports.createSuggestion = async (req, res) => {
   try {
@@ -18,7 +19,7 @@ exports.createSuggestion = async (req, res) => {
     
     res.status(201).json(suggestion);
   } catch (error) {
-    console.error('Create suggestion error:', error);
+    logger.error('Create suggestion error', { err: error });
     sendError(res, error);
   }
 };
@@ -28,7 +29,7 @@ exports.getSuggestions = async (req, res) => {
     const suggestions = await songSuggestionService.list();
     res.json(suggestions);
   } catch (error) {
-    console.error('Get suggestions error:', error);
+    logger.error('Get suggestions error', { err: error });
     sendError(res, error);
   }
 };
@@ -39,7 +40,7 @@ exports.deleteSuggestion = async (req, res) => {
     await songSuggestionService.remove(id);
     res.json({ message: 'Suggestion removed successfully' });
   } catch (error) {
-    console.error('Delete suggestion error:', error);
+    logger.error('Delete suggestion error', { err: error });
     sendError(res, error);
   }
 };

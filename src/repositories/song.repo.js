@@ -1,6 +1,7 @@
 const { AppError } = require('../utils/errors');
 const db = require('../config/db');
 const s3Util = require('../utils/s3.util');
+const logger = require('../config/logger');
 
 exports.create = async (data) => {
   const res = await db.query(
@@ -34,7 +35,6 @@ exports.findByArtist = async (artistId) => {
 };
 
 exports.findPublicByArtist = async (artistId) => {
-  try{
   const res = await db.query(
     `SELECT s.*, 
             a.title as album_title,
@@ -49,9 +49,6 @@ exports.findPublicByArtist = async (artistId) => {
     [artistId]
   );
   return res.rows;
-}catch(error){
-  console.log(error);
-}
 };
 
 exports.findByAlbum = async (albumId) => {
@@ -320,12 +317,12 @@ exports.wipeSongFilesFromS3 = async (songId) => {
       if (cover_image_url) await s3Util.deleteFromS3ByUrl(cover_image_url);
     }
   } catch (err) {
-    console.error('Error wiping song files from S3:', err);
+    logger.error('Error wiping song files from S3', { err: err });
   }
 };
 
 exports.mergeSongs = async (masterId, duplicateId) => {
-  console.log('Merging songs:', masterId, duplicateId);
+  logger.info('Merging songs', { masterId, duplicateId });
 const { validate: isUuid } = require('uuid');
 
 if (!isUuid(masterId) || !isUuid(duplicateId)) {
@@ -386,7 +383,7 @@ if (!isUuid(masterId) || !isUuid(duplicateId)) {
     
   } catch (e) {
     await client.query('ROLLBACK');
-    console.log('Error merging songs:', e);
+    logger.info('Error merging songs', { err: e });
     throw e;
   } finally {
     client.release();

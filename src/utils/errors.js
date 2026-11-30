@@ -53,17 +53,16 @@ function statusOf(err, fallback = 500) {
 
 /**
  * Sends `{ error }` for any thrown value. Known errors keep their status;
- * unknown ones are logged and become a 500 with a generic message.
+ * unknown ones are logged and become a 500 with a generic message and the
+ * request id.
  */
 function sendError(res, err, req) {
   const c = classify(err);
+  const r = req || res.req;
   if (!c.expose) {
-    const r = req || res.req;
-    logger.error(`Unhandled error on ${r?.method} ${r?.originalUrl}`, {
-      error: err?.message,
-      stack: err?.stack,
-      userId: r?.user?.id,
-    });
+    logger.error(`Unhandled error on ${r?.method} ${logger.redactUrl(r?.originalUrl)}`, { err });
+    // Lets support match a user's report to the log line.
+    return res.status(c.status).json(r?.id ? { error: c.message, requestId: r.id } : { error: c.message });
   }
   return res.status(c.status).json({ error: c.message });
 }

@@ -79,3 +79,10 @@ test('lower layers never import higher ones', () => {
     f.imports.filter((i) => above[f.layer].test(i)).map((i) => `imports ${i}`));
   assert.deepEqual(bad, []);
 });
+
+test('src logs through config/logger, not console', () => {
+  // The logger adds request ids, redacts secrets and writes JSON in production.
+  const allowed = new Set(['resetDatabase.js']); // CLI script
+  const bad = all.filter((f) => /\bconsole\.(log|info|warn|error|debug)\(/.test(f.code) && !allowed.has(f.rel));
+  assert.deepEqual(bad.map((f) => f.rel), []);
+});

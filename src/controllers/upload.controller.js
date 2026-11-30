@@ -1,5 +1,6 @@
 const uploadService = require('../services/upload.service');
 const { publicMessage, statusOf } = require('../utils/errors');
+const logger = require('../config/logger');
 
 /**
  * Generate presigned URL for file upload
@@ -103,7 +104,7 @@ exports.getPresignedUrl = async (req, res) => {
       data: result
     });
   } catch (error) {
-    console.error('Error generating presigned URL:', error);
+    logger.error('Error generating presigned URL', { err: error });
     res.status(statusOf(error, 400)).json({ 
       error: publicMessage(error, 'Failed to generate presigned URL')
     });

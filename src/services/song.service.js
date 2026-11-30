@@ -66,7 +66,6 @@ exports.getArtistSongs = async (artistId) => {
 };
 
 exports.getArtistPublicSongs = async (artistId) => {
-  console.log("artistId",artistId); 
   return songRepo.findPublicByArtist(artistId);
 };
 
@@ -93,7 +92,7 @@ exports.approveSong = async (songId, adminId) => {
       '✅ Song Approved',
       `Great news! Your song "${song.title}" is now live on FaithStream.`,
       { type: 'song_approved', song_id: song.id }
-    ).catch(err => console.error('Failed to notify artist:', err));
+    ).catch(err => logger.error('Failed to notify artist', { err: err }));
 
     // Notify followers
     const followRepo = require('../repositories/follow.repo');
@@ -104,7 +103,7 @@ exports.approveSong = async (songId, adminId) => {
         '🎵 New Content',
         `An artist you follow just released a new song: "${song.title}"`,
         { type: 'new_song', song_id: song.id, artist_id: song.artist_user_id }
-      ).catch(err => console.error('Failed to notify followers:', err));
+      ).catch(err => logger.error('Failed to notify followers', { err: err }));
     }
   }
 
@@ -130,7 +129,7 @@ exports.rejectSong = async (songId, reason, adminId) => {
       '❌ Song Review Update',
       `Your song "${song.title}" was rejected and removed. Reason: ${reason || 'Not specified'}`,
       { type: 'song_rejected', song_title: song.title }
-    ).catch(err => console.error('Failed to notify artist:', err));
+    ).catch(err => logger.error('Failed to notify artist', { err: err }));
   }
 
   // 2. Wipe files from S3

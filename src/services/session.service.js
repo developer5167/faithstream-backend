@@ -15,6 +15,9 @@ const { AppError } = require('../utils/errors');
  * so the whole session is revoked.
  */
 const MAX_SESSIONS = 3;
+// Sub-millisecond and increasing, so sessions made in the same millisecond
+// still have a clear oldest (Date.now() ties were evicted at random).
+const nowMs = () => performance.timeOrigin + performance.now();
 const TTL = jwt.REFRESH_TTL_SECONDS;
 const GRACE_SECONDS = 30;
 
@@ -82,7 +85,7 @@ exports.refresh = async (refreshToken, loadUser) => {
     throw new AppError('Account is not active', 401);
   }
 
-  await redisClient.zAdd(`user_sessions:${userId}`, { score: Date.now(), value: sessionId });
+  await redisClient.zAdd(`user_sessions:${userId}`, { score: nowMs(), value: sessionId });
   return {
     token: jwt.signAccess(user, sessionId),
     refreshToken: jwt.signRefresh(user, sessionId, currentJti),
@@ -106,7 +109,7 @@ exports.revokeAllSessions = async (userId) => {
 
 async function addToActiveSessions(userId, sessionId) {
   const sessionKey = `user_sessions:${userId}`;
-  await redisClient.zAdd(sessionKey, { score: Date.now(), value: sessionId });
+  await redisClient.zAdd(sessionKey, { score: nowMs(), value: sessionId });
   const count = await redisClient.zCard(sessionKey);
   if (count > MAX_SESSIONS) {
     const oldest = await redisClient.zRange(sessionKey, 0, count - MAX_SESSIONS - 1);

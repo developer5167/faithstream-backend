@@ -1,5 +1,6 @@
 const supportTicketRepo = require('../repositories/supportTicket.repo');
 const notificationService = require('./notification.service');
+const logger = require('../config/logger');
 
 
 /**
@@ -36,7 +37,7 @@ exports.reply = async (ticketId, adminReply, status = 'RESOLVED') => {
       '📩 Support Ticket Updated',
       `An admin has replied to your ticket: "${ticket.subject}"`,
       { type: 'support_ticket_reply', ticket_id: ticketId }
-    ).catch(err => console.error('Failed to notify user about ticket reply:', err));
+    ).catch(err => logger.error('Failed to notify user about ticket reply', { err: err }));
   }
 };
 

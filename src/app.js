@@ -19,7 +19,8 @@ app.use(
   cors({
     origin: ALLOWED_ORIGINS,
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Request-Id"],
+    exposedHeaders: ["X-Request-Id"],  // so the web apps can show it in error reports
     credentials: true,          // Required: allows browser to send/receive cookies cross-origin
     optionsSuccessStatus: 204,
   }),
@@ -27,6 +28,8 @@ app.use(
 
 /* -------------------- OBSERVABILITY -------------------- */
 // Request logger — logs every API call. Placed FIRST so webhooks are properly logged.
+// Request id (X-Request-Id) first, so every log line of the request carries it.
+app.use(require("./config/requestContext").middleware);
 const requestLogger = require("./middlewares/requestLogger");
 app.use(requestLogger);
 

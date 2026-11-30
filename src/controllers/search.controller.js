@@ -1,5 +1,6 @@
 const searchService = require('../services/search.service');
 const { sendError } = require('../utils/errors');
+const logger = require('../config/logger');
 
 exports.searchAll = async (req, res) => {
   try {
@@ -15,7 +16,7 @@ exports.searchAll = async (req, res) => {
     const results = await searchService.performSearch(q);
     res.json(results);
   } catch (error) {
-    console.error('Search error:', error);
+    logger.error('Search error', { err: error });
     sendError(res, error);
   }
 };

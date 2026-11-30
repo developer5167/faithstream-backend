@@ -23,7 +23,6 @@ exports.getArtistRequests = async (req, res) => {
 };
 
 exports.approveArtist = async (req, res) => {
-  console.log(req.user.id, 'APPROVE_ARTIST', `Approved artist ID ${req.body.artistId}`);
   await artistService.approveArtist(req.body.artistId, req.user.id);
   res.json({ message: 'Artist approved' });
 };

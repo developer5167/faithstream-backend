@@ -4,6 +4,7 @@ require('./env');
 // TLS for both connection styles (see config/dbSsl.js). Before, the DB_*
 // branch had no ssl option at all, so production connected unencrypted.
 const ssl = require('./dbSsl').pgSsl();
+const logger = require('./logger');
 
 // Without a connect timeout a request waits forever when the database is unreachable.
 const timeouts = { connectionTimeoutMillis: 10_000 };
@@ -22,10 +23,10 @@ const poolConfig = process.env.DATABASE_URL
 
 const pool = new Pool(poolConfig);
 // An idle client erroring (e.g. the server restarting) must not crash the process.
-pool.on('error', (err) => console.error('[DB] Idle client error:', err.message));
+pool.on('error', (err) => logger.error('[DB] Idle client error', { err: err }));
 
 // Startup connectivity check; a failure is logged, not fatal (readiness reports it).
 pool.query('SELECT 1')
-  .then(() => console.log('Database connected successfully'))
-  .catch((err) => console.error('Database connection error:', err.message));
+  .then(() => logger.info('Database connected successfully'))
+  .catch((err) => logger.error('Database connection error', { err: err }));
 module.exports = pool;

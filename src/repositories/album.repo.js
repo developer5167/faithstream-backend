@@ -28,7 +28,6 @@ exports.findByArtist = async (artistId) => {
 };
 
 exports.findPublicByArtist = async (artistId) => {
-  try{
   const res = await db.query(
     `SELECT a.*,
             u.name as artist_name,
@@ -41,9 +40,6 @@ exports.findPublicByArtist = async (artistId) => {
     [artistId]
   );
   return res.rows;
-}catch(error){
-  console.log(error);
-}
 };
 
 exports.findPending = async () => {
@@ -83,7 +79,6 @@ exports.findPending = async () => {
 
 
 exports.updateStatus = async (albumId, status) => {
- console.log('Updating album status:', { albumId, status });
   await db.query(
     `UPDATE albums SET status=$2 WHERE id=$1`,
     [albumId, status]
