@@ -109,3 +109,16 @@ test('advertiser wallet shows balance and history', async () => {
   assert.equal(Number(r.body.balance), 250);
   assert.deepEqual(r.body.transactions, []);
 });
+
+test('HLS playlist URLs use the public API origin (APP_BASE_URL), not localhost', async () => {
+  const streamService = require('../src/services/stream.service');
+  await db.query(`UPDATE songs SET audio_processed_url = 'live/songs/x/hls_1/playlist.m3u8' WHERE id = $1`, [songOfOther]);
+  const prev = process.env.APP_BASE_URL;
+  process.env.APP_BASE_URL = 'https://api.example.com/';
+  try {
+    const url = await streamService.getStreamUrl(songOfOther, admin, `session-${admin}`); // user is at the free limit
+    assert.match(url, new RegExp(`^https://api\\.example\\.com/api/v1/stream/${songOfOther}/hls\\.m3u8\\?token=`));
+  } finally {
+    if (prev === undefined) delete process.env.APP_BASE_URL; else process.env.APP_BASE_URL = prev;
+  }
+});

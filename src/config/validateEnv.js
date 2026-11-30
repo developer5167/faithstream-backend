@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { APP_ENVS } = require('./appEnv');
 
 /**
  * Checks environment variables before the API starts, so a missing or weak
@@ -20,6 +21,16 @@ const prodOnly = isProd ? nonEmpty : nonEmpty.optional();
 const schema = z
   .object({
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+    // Which deployment (config/appEnv.js). Staging runs with NODE_ENV=production.
+    APP_ENV: z.enum(APP_ENVS).optional(),
+    // Public https origin of this API: HLS playlist and payment callback URLs.
+    APP_BASE_URL: isProd
+      ? z.string().regex(/^https:\/\/[^/]+$/, 'must be the https origin of this API, e.g. https://api.example.com')
+      : nonEmpty.optional(),
+    // Comma-separated https origins of the web apps (replaces the production defaults).
+    CORS_ORIGINS: z.string().optional().refine(
+      (v) => !v || v.split(',').every((o) => /^https?:\/\/[^/]+\/?$/.test(o.trim())),
+      'must be comma-separated origins like https://admin.example.com'),
     PORT: z.coerce.number().int().positive().optional(), // required for the API (see validateEnv)
 
     JWT_SECRET: isProd
@@ -42,6 +53,7 @@ const schema = z
     RAZORPAY_KEY_ID: prodOnly,
     RAZORPAY_KEY_SECRET: prodOnly,
     RAZORPAY_WEBHOOK_SECRET: prodOnly,
+    RAZORPAY_X_KEY_ID: nonEmpty.optional(), // payouts; recommended in production (below)
 
     SMTP_HOST: prodOnly,
     SMTP_PORT: isProd ? z.coerce.number().int().positive() : z.coerce.number().int().positive().optional(),
@@ -59,6 +71,12 @@ const schema = z
     message: 'set DATABASE_URL, or DB_HOST and DB_NAME',
     path: ['DATABASE_URL'],
   })
+  // Staging must never take real money or pay out real money.
+  .refine((env) => env.APP_ENV !== 'staging' ||
+    [env.RAZORPAY_KEY_ID, env.RAZORPAY_X_KEY_ID].every((k) => !k || k.startsWith('rzp_test_')), {
+    message: 'staging must use Razorpay test keys (rzp_test_...)',
+    path: ['RAZORPAY_KEY_ID'],
+  })
   .refine((env) => !isProd || env.DB_SSL !== 'disable', {
     message: 'DB_SSL=disable is not allowed in production',
     path: ['DB_SSL'],
@@ -70,6 +88,7 @@ const schema = z
 
 // Not fatal, but worth knowing about at startup.
 const RECOMMENDED_IN_PROD = {
+  ADMIN_HUB_URL: 'emails to new artists have no login link',
   TRUSTED_PROXY_IP: 'falls back to trusting the first proxy hop; rate limits can be bypassed with a spoofed X-Forwarded-For',
   RAZORPAY_X_KEY_ID: 'artist payouts via RazorpayX will fail',
   RAZORPAY_X_KEY_SECRET: 'artist payouts via RazorpayX will fail',
@@ -92,6 +111,9 @@ function validateEnv(env = process.env, { service = 'api' } = {}) {
         .filter(([key]) => !env[key])
         .map(([key, why]) => `${key} is not set: ${why}`)
     : [];
+  if (isProd && (env.APP_ENV || 'production') === 'production' && env.RAZORPAY_KEY_ID?.startsWith('rzp_test_')) {
+    warnings.push('RAZORPAY_KEY_ID is a test key: production payments will not be real');
+  }
 
   return { env: result.data, warnings };
 }

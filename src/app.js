@@ -12,16 +12,9 @@ const app = express();
 const trustedProxy = process.env.TRUSTED_PROXY_IP || 1;
 app.set('trust proxy', trustedProxy);
 
-// Browser origins allowed to call the API (CORS) and to send cookie-authenticated writes (CSRF).
-const ALLOWED_ORIGINS = [
-      "http://localhost:8080",
-      "http://localhost:3000",
-      "https://faithstream.admin.sotersystems.in",
-      "http://localhost:5173",
-      "https://faithstream.sotersystems.in",
-      "https://faithstream.ads.sotersystems.in",
-      "http://192.168.15.165:5173"
-    ];
+// Browser origins allowed to call the API (CORS) and to send cookie-authenticated
+// writes (CSRF). Production sites by default; CORS_ORIGINS overrides (staging).
+const ALLOWED_ORIGINS = require("./config/appEnv").allowedOrigins();
 app.use(
   cors({
     origin: ALLOWED_ORIGINS,

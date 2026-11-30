@@ -18,6 +18,7 @@ if (fs.existsSync(prodEnvPath)) {
 }
 
 const s3Util = require('../src/utils/s3.util');
+const { appEnv } = require('../src/config/appEnv');
 
 const rl = readline.createInterface({
   input: process.stdin,
@@ -39,12 +40,12 @@ async function run() {
 
     if (argFile) {
       // If user provided a filename directly 
-      selectedKey = `backups/production/${argFile}`;
+      selectedKey = `backups/${appEnv()}/${argFile}`;
     } else {
       console.log(`\nAvailable Production Backups (Latest 5):`);
       backups.slice(0, 5).forEach((b, i) => {
         const mBytes = (b.Size / 1024 / 1024).toFixed(2);
-        console.log(`[${i + 1}] ${b.Key.replace('backups/production/', '')} - Size: ${mBytes} MB - Date: ${b.LastModified.toLocaleString()}`);
+        console.log(`[${i + 1}] ${b.Key.replace(`backups/${appEnv()}/`, '')} - Size: ${mBytes} MB - Date: ${b.LastModified.toLocaleString()}`);
       });
       console.log('');
       

@@ -41,6 +41,12 @@ and add it to `src/jobs/schedule.js`. Throw on failure so it is retried.
 - **Transcoder**: `Dockerfile.ffmpeg` (`npm run transcoder`).
 - Point the uptime monitor at `/api/health` and alert when the body doesn't
   contain `"healthy"`.
+- Production must set `APP_BASE_URL` (the API's https origin, used in HLS
+  and payment links). Browser origins default to the production sites;
+  `CORS_ORIGINS` overrides them. Local dev origins (`localhost`) are not
+  allowed in production, so run the web apps locally against a local or
+  staging API.
+- Staging: docs/STAGING.md.
 
 ## Configuration
 `src/config/validateEnv.js` defines every setting the API needs. The server

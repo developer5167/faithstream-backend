@@ -1,5 +1,6 @@
 const appConfigRepo = require('../repositories/appConfig.repo');
 const notificationService = require('./notification.service');
+const { topic } = require('../config/appEnv');
 
 exports.getAll = () => appConfigRepo.getAllConfigs();
 exports.getMany = (keys) => appConfigRepo.getConfigs(keys);
@@ -15,7 +16,7 @@ exports.update = async (key, value) => {
   if (key.includes('latest_version') && (value.version_code || 0) > (current?.version_code || 0)) {
     const platform = key.startsWith('android') ? 'android' : 'ios';
     await notificationService.sendToTopic(
-      `${platform}_app_update`,
+      topic(`${platform}_app_update`),
       '🚀 App Update Available!',
       value.update_message ||
         `New version ${value.version_name} is now available on the ${platform === 'android' ? 'Play Store' : 'App Store'}. Update now for the best experience!`,

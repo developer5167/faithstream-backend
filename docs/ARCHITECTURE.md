@@ -175,5 +175,11 @@ See SECURITY.md for contributor rules and the hardening backlog.
 
 ## Environments
 - `NODE_ENV=production` loads `.env.production`, otherwise `.env.dev`.
+  Hosted deployments set variables in the dashboard instead.
+- `APP_ENV` (production, staging, development; `src/config/appEnv.js`)
+  says which deployment it is. Staging runs with `NODE_ENV=production` and
+  `APP_ENV=staging`: its push broadcasts, S3 folders and backups are kept
+  apart from production's, and it refuses live Razorpay keys.
 - Config is validated at startup (`src/config/validateEnv.js`).
 - Local stack: `docker compose up` (docs/DEVELOPMENT.md).
+- Staging: docs/STAGING.md, settings template `.env.staging.example`.

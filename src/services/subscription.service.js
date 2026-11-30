@@ -6,12 +6,12 @@ const paymentRepo = require('../repositories/payment.repo');
 const redisClient = require('../config/redis');
 const notificationService = require('./notification.service');
 const { AppError } = require('../utils/errors');
+const { publicApiUrl } = require('../config/appEnv');
 
 const RAZORPAY_KEY_ID     = process.env.RAZORPAY_KEY_ID;
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;
 const WEBHOOK_SECRET      = process.env.RAZORPAY_WEBHOOK_SECRET;
 const PREMIUM_AMOUNT      = parseInt(process.env.RAZORPAY_PREMIUM_AMOUNT || '9900'); // paise
-const APP_BASE_URL        = process.env.APP_BASE_URL || 'https://api.faithstream.sotersystems.in';
 
 const razorpayAuth = () => ({ Authorization: `Basic ${Buffer.from(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`).toString('base64')}` });
 const razorpayGet = async (path) => (await axios.get(`https://api.razorpay.com/v1/${path}`, { headers: razorpayAuth() })).data;
@@ -128,7 +128,7 @@ exports.createPaymentLink = async (userId) => {
       plan: 'PREMIUM',
     },
     notify: { sms: true, email: true },
-    callback_url: `${APP_BASE_URL}/api/subscriptions/payment/success`,
+    callback_url: `${publicApiUrl()}/api/v1/subscriptions/payment/success`,
     callback_method: 'get',
     // checkout_config_id: 'config_SVPtkJbUplR7sZ',
   };

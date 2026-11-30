@@ -18,6 +18,7 @@ const prodFull = {
   SMTP_HOST: 'h', SMTP_PORT: '587', SMTP_USER: 'u', SMTP_PASS: 'p',
   FIREBASE_SERVICE_ACCOUNT_PATH: '/f.json', TRUSTED_PROXY_IP: '10.0.0.1', DB_SSL_CA: 'LS0tLS1CRUdJTg==', BANK_DETAILS_KEY: Buffer.alloc(32, 7).toString('base64'),
   RAZORPAY_X_KEY_ID: 'x', RAZORPAY_X_KEY_SECRET: 'x', RAZORPAY_X_ACCOUNT_NUMBER: 'x',
+  APP_BASE_URL: 'https://api.example.com', ADMIN_HUB_URL: 'https://admin.example.com',
 };
 
 test('development needs only the core settings', () => {
@@ -50,4 +51,28 @@ test('production requires a verifiable database TLS setup', () => {
   const { DB_SSL_CA, ...noCa } = prodFull;
   assert.throws(() => load('production')(noCa), /DB_SSL_CA/);
   assert.throws(() => load('production')({ ...prodFull, DB_SSL: 'disable' }), /not allowed in production/);
+});
+
+test('production needs the public https origin of the API', () => {
+  const { APP_BASE_URL, ...env } = prodFull;
+  assert.throws(() => load('production')(env), /APP_BASE_URL/);
+  assert.throws(() => load('production')({ ...prodFull, APP_BASE_URL: 'http://api.example.com' }), /APP_BASE_URL/);
+  assert.throws(() => load('production')({ ...prodFull, APP_BASE_URL: 'https://api.example.com/api' }), /APP_BASE_URL/);
+});
+
+test('staging refuses live Razorpay keys', () => {
+  const staging = { ...prodFull, APP_ENV: 'staging', RAZORPAY_KEY_ID: 'rzp_test_abc', RAZORPAY_X_KEY_ID: 'rzp_test_def' };
+  assert.doesNotThrow(() => load('production')(staging));
+  assert.throws(() => load('production')({ ...staging, RAZORPAY_KEY_ID: 'rzp_live_abc' }), /test keys/);
+  assert.throws(() => load('production')({ ...staging, RAZORPAY_X_KEY_ID: 'rzp_live_def' }), /test keys/);
+});
+
+test('production warns when it is on Razorpay test keys', () => {
+  const { warnings } = load('production')({ ...prodFull, RAZORPAY_KEY_ID: 'rzp_test_abc' });
+  assert.match(warnings.join('\n'), /test key/);
+});
+
+test('CORS_ORIGINS must be a list of origins', () => {
+  assert.doesNotThrow(() => load('production')({ ...prodFull, CORS_ORIGINS: 'https://a.example.com, https://b.example.com' }));
+  assert.throws(() => load('production')({ ...prodFull, CORS_ORIGINS: 'https://a.example.com/admin' }), /CORS_ORIGINS/);
 });

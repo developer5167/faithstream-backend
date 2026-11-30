@@ -18,6 +18,7 @@ const songRepo = require('../repositories/song.repo');
 const logger = require('../config/logger');
 const s3Util = require('../utils/s3.util');
 const { QUEUES, createConnection } = require('../queues');
+const { mediaPrefix } = require('../config/appEnv');
 
 const tmpRoot = () => process.env.HLS_TMP_DIR || path.join(__dirname, '../../tmp_hls');
 const SEGMENT_SECONDS = 5;
@@ -71,8 +72,7 @@ async function transcode(job) {
     await runFfmpeg(ffmpegArgs(input, outDir));
     await job.updateProgress(70);
 
-    const envPrefix = process.env.NODE_ENV === 'development' ? 'development' : 'live';
-    const folder = `${envPrefix}/songs/${songId}/hls_${Date.now()}`;
+    const folder = `${mediaPrefix()}/songs/${songId}/hls_${Date.now()}`;
     const files = fs.readdirSync(outDir).filter((f) => f.endsWith('.ts') || f.endsWith('.m3u8'));
     // Segments first, playlist last: a playlist is never visible before its segments.
     const ordered = [...files.filter((f) => f.endsWith('.ts')), 'index.m3u8'];

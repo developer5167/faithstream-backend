@@ -54,7 +54,7 @@ exports.uploadFile = async (localPath, key, contentType) => {
   return key;
 };
 
-const envPrefix = () => (process.env.NODE_ENV === 'development' ? 'development' : 'live');
+const { mediaPrefix: envPrefix, appEnv } = require('../config/appEnv');
 const bucketUrlBase = () => `https://${process.env.AWS_BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/`;
 
 // Only user media lives under these folders. Deletion helpers refuse
@@ -152,8 +152,8 @@ exports.generateS3Key = ({ uploadType, userId, resourceId, fileName, userRole })
   const timestamp = Date.now();
   const fileExtension = fileName.split('.').pop();
   
-  // Differentiate between development and production
-  const envPrefix = process.env.NODE_ENV === 'development' ? 'development' : 'live';
+  // development/, staging/ or live/ (see config/appEnv.js)
+  const prefix = envPrefix();
   
   let keyPath = '';
 
@@ -210,8 +210,11 @@ exports.generateS3Key = ({ uploadType, userId, resourceId, fileName, userRole })
       break;
   }
 
-  return `${envPrefix}/${keyPath}`;
+  return `${prefix}/${keyPath}`;
 };
+
+// One folder per deployment, so a staging backup can never be restored into production.
+const backupPrefix = () => `backups/${appEnv()}/`;
 
 /**
  * Upload a database backup file to S3
@@ -220,14 +223,14 @@ exports.generateS3Key = ({ uploadType, userId, resourceId, fileName, userRole })
  * @returns {Promise<string>} - The S3 key of the uploaded backup
  */
 exports.uploadDatabaseBackup = (filePath, fileName) =>
-  exports.uploadFile(filePath, `backups/production/${fileName}`, 'application/octet-stream');
+  exports.uploadFile(filePath, `${backupPrefix()}${fileName}`, 'application/octet-stream');
 
 /**
  * List all available database backups in S3
  * @returns {Promise<Array>} - Array of backup objects containing Key and LastModified
  */
 exports.listDatabaseBackups = async () => {
-  const data = await s3().send(new ListObjectsV2Command({ Bucket: bucket(), Prefix: 'backups/production/' }));
+  const data = await s3().send(new ListObjectsV2Command({ Bucket: bucket(), Prefix: backupPrefix() }));
   // Sort descending (newest first)
   const sortedFiles = (data.Contents || [])
     .filter(obj => obj.Key.endsWith('.backup'))

@@ -4,6 +4,7 @@
 .env.dev
 .env.production
 .env*
+!.env.staging.example
 /backups
 
 # Database dumps and backups must never be committed
