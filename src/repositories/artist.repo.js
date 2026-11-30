@@ -88,17 +88,13 @@ exports.getFeaturedArtists = async (limit = 10) => {
        u.profile_pic_url as profile_image_url,
        u.profile_pic_url as profile_pic_url,
        u.created_at,
-       COUNT(DISTINCT s.id) as song_count,
-       COUNT(DISTINCT a.id) as album_count,
-       COUNT(st.id) as total_streams
+       (SELECT count(*) FROM songs s WHERE s.artist_user_id = u.id AND s.status = 'APPROVED') as song_count,
+       (SELECT count(*) FROM albums a WHERE a.artist_user_id = u.id AND a.status = 'APPROVED') as album_count,
+       (SELECT COALESCE(sum(s.play_count), 0) FROM songs s WHERE s.artist_user_id = u.id AND s.status = 'APPROVED') as total_streams
      FROM users u
      JOIN artist_profiles ap ON ap.user_id = u.id
-     LEFT JOIN songs s ON s.artist_user_id = u.id AND s.status = 'APPROVED'
-     LEFT JOIN albums a ON a.artist_user_id = u.id AND a.status = 'APPROVED'
-     LEFT JOIN streams st ON st.song_id = s.id
      WHERE u.artist_status = 'APPROVED'
        AND ap.verification_status = 'APPROVED'
-     GROUP BY u.id, ap.artist_name, u.name, ap.bio, ap.profile_image_url, u.created_at
      ORDER BY total_streams DESC, song_count DESC, u.created_at DESC
      LIMIT $1`,
     [limit]
@@ -146,18 +142,14 @@ exports.getVerifiedArtists = async (options = {}) => {
        u.profile_pic_url as profile_image_url,
        ap.verified_at,
        u.created_at,
-       COUNT(DISTINCT s.id) as song_count,
-       COUNT(DISTINCT a.id) as album_count,
-       COUNT(st.id) as total_streams
+       (SELECT count(*) FROM songs s WHERE s.artist_user_id = u.id AND s.status = 'APPROVED') as song_count,
+       (SELECT count(*) FROM albums a WHERE a.artist_user_id = u.id AND a.status = 'APPROVED') as album_count,
+       (SELECT COALESCE(sum(s.play_count), 0) FROM songs s WHERE s.artist_user_id = u.id AND s.status = 'APPROVED') as total_streams
      FROM users u
      JOIN artist_profiles ap ON ap.user_id = u.id
-     LEFT JOIN songs s ON s.artist_user_id = u.id AND s.status = 'APPROVED'
-     LEFT JOIN albums a ON a.artist_user_id = u.id AND a.status = 'APPROVED'
-     LEFT JOIN streams st ON st.song_id = s.id
      WHERE u.artist_status = 'APPROVED'
        AND ap.verification_status = 'APPROVED'
        ${searchCondition}
-     GROUP BY u.id, u.name, u.email, ap.artist_name, ap.bio, ap.profile_image_url, ap.verified_at, u.created_at
      ORDER BY total_streams DESC, ap.verified_at DESC
      LIMIT $${paramCount} OFFSET $${paramCount + 1}`,
     params
@@ -187,20 +179,16 @@ exports.getVerifiedArtistById = async (artistId) => {
        ap.verified_at,
        ap.verified_by,
        u.created_at,
-       COUNT(DISTINCT s.id) as song_count,
-       COUNT(DISTINCT a.id) as album_count,
-       COUNT(st.id) as total_streams,
+       (SELECT count(*) FROM songs s WHERE s.artist_user_id = u.id AND s.status = 'APPROVED') as song_count,
+       (SELECT count(*) FROM albums a WHERE a.artist_user_id = u.id AND a.status = 'APPROVED') as album_count,
+       (SELECT COALESCE(sum(s.play_count), 0) FROM songs s WHERE s.artist_user_id = u.id AND s.status = 'APPROVED') as total_streams,
        admin.name as verified_by_name
      FROM users u
      JOIN artist_profiles ap ON ap.user_id = u.id
      LEFT JOIN users admin ON admin.id = ap.verified_by
-     LEFT JOIN songs s ON s.artist_user_id = u.id AND s.status = 'APPROVED'
-     LEFT JOIN albums a ON a.artist_user_id = u.id AND a.status = 'APPROVED'
-     LEFT JOIN streams st ON st.song_id = s.id
      WHERE u.id = $1
        AND u.artist_status = 'APPROVED'
-       AND ap.verification_status = 'APPROVED'
-     GROUP BY u.id, u.name, u.email, u.phone, ap.artist_name, ap.bio, ap.profile_image_url, ap.verified_at, ap.verified_by, u.created_at, admin.name`,
+       AND ap.verification_status = 'APPROVED'`,
     [artistId]
   );
   return res.rows[0];
@@ -251,15 +239,15 @@ exports.getTopArtistsByStreams = async (limit = 10) => {
          COALESCE(ap.artist_name, u.name) as name,
          u.profile_pic_url,
          u.profile_pic_url as profile_image_url,
-         COUNT(st.id) as total_streams
+         t.total_streams
        FROM users u
        JOIN artist_profiles ap ON ap.user_id = u.id
-       LEFT JOIN songs s ON s.artist_user_id = u.id AND s.status = 'APPROVED'
-       LEFT JOIN streams st ON st.song_id = s.id
-       WHERE u.artist_status = 'APPROVED'
-       GROUP BY u.id, ap.artist_name, u.name, u.profile_pic_url
-       HAVING COUNT(st.id) > 0
-       ORDER BY total_streams DESC
+       CROSS JOIN LATERAL (
+         SELECT COALESCE(sum(s.play_count), 0) AS total_streams
+         FROM songs s WHERE s.artist_user_id = u.id AND s.status = 'APPROVED'
+       ) t
+       WHERE u.artist_status = 'APPROVED' AND t.total_streams > 0
+       ORDER BY t.total_streams DESC
        LIMIT $1`,
       [limit]
     );
@@ -274,15 +262,12 @@ exports.getDashboardStats = async (userId) => {
   try {
     const res = await db.query(
       `SELECT
-         COUNT(DISTINCT s.id)                          AS total_songs,
-         COUNT(DISTINCT a.id)                          AS total_albums,
-         COALESCE(COUNT(st.id), 0)                     AS total_streams,
-         COALESCE(MAX(w.total_earned), 0)              AS total_earnings,
+         (SELECT count(*) FROM songs s WHERE s.artist_user_id = u.id AND s.status = 'APPROVED') AS total_songs,
+         (SELECT count(*) FROM albums a WHERE a.artist_user_id = u.id AND a.status = 'APPROVED') AS total_albums,
+         (SELECT COALESCE(sum(s.play_count), 0) FROM songs s WHERE s.artist_user_id = u.id AND s.status = 'APPROVED') AS total_streams,
+         COALESCE(w.total_earned, 0) AS total_earnings,
          (SELECT COUNT(*) FROM user_follows WHERE artist_user_id = $1) AS follower_count
        FROM users u
-       LEFT JOIN songs  s  ON s.artist_user_id  = u.id AND s.status = 'APPROVED'
-       LEFT JOIN albums a  ON a.artist_user_id  = u.id AND a.status = 'APPROVED'
-       LEFT JOIN streams st ON st.song_id = s.id
        LEFT JOIN artist_wallets w ON w.artist_user_id = u.id
        WHERE u.id = $1`,
       [userId]

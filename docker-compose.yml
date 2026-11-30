@@ -40,6 +40,12 @@ services:
       REDIS_URL: redis://redis:6379
       JWT_SECRET: local-dev-only-secret-change-me
       METRICS_TOKEN: ${METRICS_TOKEN:-}  # METRICS_TOKEN=... docker compose up, to try /metrics
+      # Placeholder S3 settings so stream/upload URLs can be signed locally
+      # (signing needs no network; the URLs don't resolve to real files).
+      AWS_REGION: ap-south-1
+      AWS_BUCKET: faithstream-local
+      AWS_ACCESS_KEY: local-placeholder
+      AWS_SECRET_KEY: local-placeholder
     ports: ["${FS_API_PORT:-9000}:9000"]
     depends_on:
       db: { condition: service_healthy }

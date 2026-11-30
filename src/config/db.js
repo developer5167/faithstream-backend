@@ -6,8 +6,10 @@ require('./env');
 const ssl = require('./dbSsl').pgSsl();
 const logger = require('./logger');
 
-// Without a connect timeout a request waits forever when the database is unreachable.
-const timeouts = { connectionTimeoutMillis: 10_000 };
+// Without a connect timeout a request waits forever when the database is
+// unreachable. DB_POOL_MAX: connections per process (API and worker each);
+// keep (instances x processes x DB_POOL_MAX) under the database's limit.
+const timeouts = { connectionTimeoutMillis: 10_000, max: Number(process.env.DB_POOL_MAX) || 10 };
 
 const poolConfig = process.env.DATABASE_URL
   ? { connectionString: process.env.DATABASE_URL, ssl, ...timeouts }

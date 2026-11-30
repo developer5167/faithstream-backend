@@ -6,7 +6,7 @@ exports.getMonthlyArtistStreams = async (month) => {
     SELECT s.artist_user_id, COUNT(st.id) AS streams
     FROM streams st
     JOIN songs s ON s.id = st.song_id
-    WHERE to_char(st.played_at, 'YYYY-MM') = $1
+    WHERE st.played_at >= to_date($1, 'YYYY-MM') AND st.played_at < to_date($1, 'YYYY-MM') + interval '1 month'
     GROUP BY s.artist_user_id
     `,
     [month]
@@ -20,7 +20,7 @@ exports.getTotalStreamsForMonth = async (month) => {
     `
     SELECT COUNT(*) AS total
     FROM streams
-    WHERE to_char(played_at, 'YYYY-MM') = $1
+    WHERE played_at >= to_date($1, 'YYYY-MM') AND played_at < to_date($1, 'YYYY-MM') + interval '1 month'
     `,
     [month]
   );
@@ -38,7 +38,7 @@ exports.getArtistMonthlySummary = async (artistUserId, month) => {
     FROM streams st
     JOIN songs s ON s.id = st.song_id
     WHERE s.artist_user_id = $1
-      AND ($2::TEXT IS NULL OR to_char(st.played_at, 'YYYY-MM') = $2)
+      AND ($2::TEXT IS NULL OR (st.played_at >= to_date($2, 'YYYY-MM') AND st.played_at < to_date($2, 'YYYY-MM') + interval '1 month'))
     GROUP BY s.id, s.title
     ORDER BY stream_count DESC
     `,
@@ -59,13 +59,23 @@ exports.getMonthlyRevenue = (month) => require('./payment.repo').getSubscription
  */
 exports.insertPlays = async (plays) => {
   if (plays.length === 0) return 0;
-  const { rowCount } = await db.query(
-    `INSERT INTO streams (event_id, song_id, user_id, duration_seconds, played_at)
-     SELECT e, s, u, d, to_timestamp(t / 1000.0) AT TIME ZONE 'UTC'
-     FROM unnest($1::text[], $2::uuid[], $3::uuid[], $4::int[], $5::bigint[]) AS x(e, s, u, d, t)
-     ON CONFLICT (event_id) DO NOTHING`,
+  // songs.play_count is updated in the same statement, from the rows
+  // actually inserted (re-delivered plays add nothing).
+  const { rows: [{ inserted }] } = await db.query(
+    `WITH ins AS (
+       INSERT INTO streams (event_id, song_id, user_id, duration_seconds, played_at)
+       SELECT e, s, u, d, to_timestamp(t / 1000.0) AT TIME ZONE 'UTC'
+       FROM unnest($1::text[], $2::uuid[], $3::uuid[], $4::int[], $5::bigint[]) AS x(e, s, u, d, t)
+       ON CONFLICT (event_id) DO NOTHING
+       RETURNING song_id
+     ), counted AS (
+       UPDATE songs SET play_count = play_count + c.n
+       FROM (SELECT song_id, count(*) AS n FROM ins GROUP BY song_id) c
+       WHERE songs.id = c.song_id
+     )
+     SELECT count(*)::int AS inserted FROM ins`,
     [plays.map((p) => p.id), plays.map((p) => p.songId), plays.map((p) => p.userId),
      plays.map((p) => p.duration), plays.map((p) => p.at)]
   );
-  return rowCount;
+  return inserted;
 };

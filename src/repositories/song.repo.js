@@ -197,16 +197,11 @@ exports.findFullDetailsById = async (songId) => {
        a.title as album_title,
        u.name as artist_name,
        ap.artist_name as artist_display_name,
-       COALESCE(stream_counts.count, 0) as stream_count
+       s.play_count as stream_count
      FROM songs s
      JOIN users u ON u.id = s.artist_user_id
      LEFT JOIN albums a ON a.id = s.album_id
      LEFT JOIN artist_profiles ap ON ap.user_id = s.artist_user_id
-     LEFT JOIN (
-       SELECT song_id, COUNT(*) as count
-       FROM streams
-       GROUP BY song_id
-     ) stream_counts ON stream_counts.song_id = s.id
      WHERE s.id = $1 AND s.status = 'APPROVED'`,
     [songId]
   );
@@ -286,18 +281,13 @@ exports.getTopPlayedSongs = async (limit = 10) => {
        a.title as album_title,
        u.name as artist_name,
        ap.artist_name as artist_display_name,
-       COALESCE(stream_counts.count, 0) as stream_count
+       s.play_count as stream_count
      FROM songs s
      JOIN users u ON u.id = s.artist_user_id
      LEFT JOIN albums a ON a.id = s.album_id
      LEFT JOIN artist_profiles ap ON ap.user_id = s.artist_user_id
-     LEFT JOIN (
-       SELECT song_id, COUNT(*) as count
-       FROM streams
-       GROUP BY song_id
-     ) stream_counts ON stream_counts.song_id = s.id
      WHERE s.status = 'APPROVED'
-     ORDER BY stream_counts.count DESC NULLS LAST, s.created_at DESC
+     ORDER BY s.play_count DESC, s.created_at DESC
      LIMIT $1`,
     [limit]
   );
@@ -339,6 +329,11 @@ if (!isUuid(masterId) || !isUuid(duplicateId)) {
        WHERE song_id = $2`,
       [masterId, duplicateId]
     );
+    await client.query(
+      `UPDATE songs SET play_count = play_count + (SELECT play_count FROM songs WHERE id = $2) WHERE id = $1`,
+      [masterId, duplicateId]
+    );
+    await client.query(`UPDATE songs SET play_count = 0 WHERE id = $1`, [duplicateId]);
 
     // 2. Transfer favorites
     await client.query(

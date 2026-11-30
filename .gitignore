@@ -17,3 +17,6 @@ service-account*.json
 logfile
 *.log
 tmp_hls
+
+# Load-test sessions (scripts/loadtest-seed.js)
+loadtest/tokens.json
