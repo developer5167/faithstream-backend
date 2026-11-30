@@ -3,6 +3,8 @@ const logger = require('./config/logger');
 const { validateEnv } = require('./config/validateEnv');
 
 logger.info(`[Config] Loaded environment from ${envFile}`);
+// Before the app loads, so its modules are instrumented.
+require('./config/sentry').init('api');
 
 // Fail fast on bad config, before connecting to anything.
 try {

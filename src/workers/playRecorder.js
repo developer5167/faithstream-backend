@@ -2,6 +2,7 @@ const os = require('os');
 const redisClient = require('../config/redis');
 const streamRepo = require('../repositories/stream.repo');
 const logger = require('../config/logger');
+const sentry = require('../config/sentry');
 const { PLAYS_STREAM, PLAYS_GROUP } = require('../queues/plays');
 
 /**
@@ -131,7 +132,8 @@ async function start({ consumer = `${os.hostname()}-${process.pid}` } = {}) {
         if (n) logger.info(`[PlayRecorder] Recorded ${n} play event(s)`);
       } catch (err) {
         if (!running) break;
-        logger.error('[PlayRecorder] Batch failed; will retry', { error: err.message });
+        logger.error('[PlayRecorder] Batch failed; will retry', { err });
+        sentry.capture(err, { worker: 'play-recorder' });
         await new Promise((r) => setTimeout(r, ERROR_BACKOFF_MS));
       }
     }

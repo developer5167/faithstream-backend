@@ -178,6 +178,17 @@ development prints readable text (`LOG_FORMAT=json|pretty`, `LOG_LEVEL`).
   stack. Pass details as fields (`logger.error('Payout failed', { err })`)
   and keep emails and tokens out of message text.
 
+## Error reports
+Set `SENTRY_DSN` to send unexpected errors to Sentry (`src/config/sentry.js`;
+off without it). Reported: 500s (from `sendError`, the one place they are
+produced), jobs that fail their last attempt, play-recorder batch failures,
+crashes. Not reported: errors the user caused (AppError, 4xx). Events are
+tagged with `environment` (APP_ENV), `service` and `request_id`; they carry
+the user id but no cookies, auth headers, request bodies or IPs, and query
+secrets are redacted. `SENTRY_TRACES_SAMPLE_RATE` (default 0) turns on
+performance tracing; `SENTRY_RELEASE` (or Render's `RENDER_GIT_COMMIT`)
+names the release.
+
 ## Audit log
 Table `admin_actions`, append-only (a trigger refuses UPDATE and DELETE).
 Each entry: actor (admin, user or system), action, target type and id,

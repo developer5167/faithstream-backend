@@ -89,6 +89,7 @@ const schema = z
 // Not fatal, but worth knowing about at startup.
 const RECOMMENDED_IN_PROD = {
   ADMIN_HUB_URL: 'emails to new artists have no login link',
+  SENTRY_DSN: 'unexpected errors are only in the logs, nobody is alerted',
   TRUSTED_PROXY_IP: 'falls back to trusting the first proxy hop; rate limits can be bypassed with a spoofed X-Forwarded-For',
   RAZORPAY_X_KEY_ID: 'artist payouts via RazorpayX will fail',
   RAZORPAY_X_KEY_SECRET: 'artist payouts via RazorpayX will fail',

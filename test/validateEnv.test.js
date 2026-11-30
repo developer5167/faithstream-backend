@@ -18,7 +18,7 @@ const prodFull = {
   SMTP_HOST: 'h', SMTP_PORT: '587', SMTP_USER: 'u', SMTP_PASS: 'p',
   FIREBASE_SERVICE_ACCOUNT_PATH: '/f.json', TRUSTED_PROXY_IP: '10.0.0.1', DB_SSL_CA: 'LS0tLS1CRUdJTg==', BANK_DETAILS_KEY: Buffer.alloc(32, 7).toString('base64'),
   RAZORPAY_X_KEY_ID: 'x', RAZORPAY_X_KEY_SECRET: 'x', RAZORPAY_X_ACCOUNT_NUMBER: 'x',
-  APP_BASE_URL: 'https://api.example.com', ADMIN_HUB_URL: 'https://admin.example.com',
+  APP_BASE_URL: 'https://api.example.com', ADMIN_HUB_URL: 'https://admin.example.com', SENTRY_DSN: 'https://k@o1.ingest.sentry.io/1',
 };
 
 test('development needs only the core settings', () => {

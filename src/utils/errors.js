@@ -1,4 +1,5 @@
 const logger = require('../config/logger');
+const sentry = require('../config/sentry');
 
 /**
  * An error whose message is safe to show to the user ("Album not found",
@@ -61,6 +62,7 @@ function sendError(res, err, req) {
   const r = req || res.req;
   if (!c.expose) {
     logger.error(`Unhandled error on ${r?.method} ${logger.redactUrl(r?.originalUrl)}`, { err });
+    sentry.capture(err, { route: `${r?.method} ${r?.route?.path ?? ''}` });
     // Lets support match a user's report to the log line.
     return res.status(c.status).json(r?.id ? { error: c.message, requestId: r.id } : { error: c.message });
   }

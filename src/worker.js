@@ -12,6 +12,7 @@ const { validateEnv } = require('./config/validateEnv');
 
 logger.setService('worker');
 logger.info(`[Config] Loaded environment from ${envFile}`);
+require('./config/sentry').init('worker');
 
 try {
   const { warnings } = validateEnv(process.env, { service: 'worker' });

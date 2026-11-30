@@ -19,6 +19,8 @@ const logger = require('../config/logger');
 const s3Util = require('../utils/s3.util');
 const { QUEUES, createConnection } = require('../queues');
 const { mediaPrefix } = require('../config/appEnv');
+const sentry = require('../config/sentry');
+const { finalAttempt } = require('../queues');
 
 const tmpRoot = () => process.env.HLS_TMP_DIR || path.join(__dirname, '../../tmp_hls');
 const SEGMENT_SECONDS = 5;
@@ -101,10 +103,11 @@ async function start() {
     lockDuration: 2 * 60_000,
     maxStalledCount: 2, // a deploy mid-job requeues it rather than failing it
   });
-  worker.on('failed', (job, err) =>
-    logger.error('[Transcode] Job failed', { songId: job?.data?.songId, attempt: job?.attemptsMade, error: err.message })
-  );
-  worker.on('error', (err) => logger.error('[Transcode] Worker error', { error: err.message }));
+  worker.on('failed', (job, err) => {
+    logger.error('[Transcode] Job failed', { songId: job?.data?.songId, attempt: job?.attemptsMade, err });
+    if (finalAttempt(job)) sentry.capture(err, { job: 'transcode', songId: job?.data?.songId });
+  });
+  worker.on('error', (err) => logger.error('[Transcode] Worker error', { err }));
   logger.info('[Transcode] Worker started');
   return () => worker.close();
 }
@@ -113,6 +116,7 @@ module.exports = { start, transcode, ffmpegArgs };
 
 if (require.main === module) {
   logger.setService('transcoder');
+  sentry.init('transcoder');
   const shutdown = require('../utils/shutdown');
   shutdown.installSignalHandlers();
   shutdown.onShutdown('database', () => pool.end());

@@ -68,4 +68,7 @@ function enqueueTranscode(songId, audioKey) {
   );
 }
 
-module.exports = { QUEUES, DEFAULT_JOB_OPTIONS, createConnection, getQueue, closeQueues, enqueueTranscode };
+/** True when a failed job won't be retried (worth reporting, not just logging). */
+const finalAttempt = (job) => !!job && job.attemptsMade >= (job.opts?.attempts ?? 1);
+
+module.exports = { QUEUES, DEFAULT_JOB_OPTIONS, createConnection, getQueue, closeQueues, enqueueTranscode, finalAttempt };

@@ -46,6 +46,9 @@ and add it to `src/jobs/schedule.js`. Throw on failure so it is retried.
   `CORS_ORIGINS` overrides them. Local dev origins (`localhost`) are not
   allowed in production, so run the web apps locally against a local or
   staging API.
+- Set `SENTRY_DSN` (create a Node project at sentry.io) so someone is told
+  about errors; without it they're only in the logs. Point the Sentry
+  alert rules at the people on call.
 - Staging: docs/STAGING.md.
 
 ## Configuration

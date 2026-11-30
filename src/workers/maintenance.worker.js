@@ -1,6 +1,7 @@
 const { Worker } = require('bullmq');
 const logger = require('../config/logger');
-const { QUEUES, getQueue, createConnection } = require('../queues');
+const { QUEUES, getQueue, createConnection, finalAttempt } = require('../queues');
+const sentry = require('../config/sentry');
 const defaultSchedule = require('../jobs/schedule');
 
 /**
@@ -47,10 +48,11 @@ async function start({ schedule = defaultSchedule } = {}) {
     lockDuration: 5 * 60_000, // backups and payouts can run for minutes
   });
   worker.on('completed', (job, result) => logger.info(`[Maintenance] ${job.name} done`, { result }));
-  worker.on('failed', (job, err) =>
-    logger.error(`[Maintenance] ${job?.name} failed`, { attempt: job?.attemptsMade, error: err.message })
-  );
-  worker.on('error', (err) => logger.error('[Maintenance] Worker error', { error: err.message }));
+  worker.on('failed', (job, err) => {
+    logger.error(`[Maintenance] ${job?.name} failed`, { attempt: job?.attemptsMade, err });
+    if (finalAttempt(job)) sentry.capture(err, { job: job?.name });
+  });
+  worker.on('error', (err) => logger.error('[Maintenance] Worker error', { err }));
 
   logger.info(`[Maintenance] Worker started; ${schedule.length} schedule(s) registered`);
   return async function stop() {

@@ -1,4 +1,5 @@
 const logger = require('../config/logger');
+const sentry = require('../config/sentry');
 
 /**
  * Graceful shutdown for every process (API, worker, transcoder).
@@ -40,6 +41,7 @@ async function shutdown(reason, exitCode = 0) {
     process.exit(1);
   }, TIMEOUT_MS).unref();
   await runTasks();
+  await sentry.flush(); // send queued error reports before exiting
   process.exit(exitCode);
 }
 
@@ -47,11 +49,13 @@ function installSignalHandlers() {
   process.once('SIGTERM', () => shutdown('SIGTERM'));
   process.once('SIGINT', () => shutdown('SIGINT'));
   process.on('unhandledRejection', (reason) => {
-    logger.error('[Process] Unhandled promise rejection', { error: reason?.stack || String(reason) });
+    logger.error('[Process] Unhandled promise rejection', { err: reason });
+    sentry.capture(reason);
   });
   process.on('uncaughtException', (err) => {
     // State is unknown after an uncaught exception: log, clean up, exit non-zero.
-    logger.error('[Process] Uncaught exception', { error: err.stack });
+    logger.error('[Process] Uncaught exception', { err });
+    sentry.capture(err);
     shutdown('uncaughtException', 1);
   });
 }
