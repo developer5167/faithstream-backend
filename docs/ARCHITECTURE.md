@@ -152,7 +152,7 @@ Scheduled at 02:00 UTC on the 1st (or admin `POST /api/admin/payouts/trigger`):
 | monthly-payout | 02:00 UTC, 1st of month | previous UTC month; re-run safe |
 | subscription-expiry | 02:00 UTC daily | sends push on expiry |
 | draft-cleanup | 03:00 UTC daily | deletes draft albums older than 7 days |
-| db-backup | 03:00 IST daily | pg_dump → S3, emails result |
+| db-backup | 03:00 IST daily | pg_dump → S3 `backups/<APP_ENV>/`, emails the result (no download link). Restore: `npm run restore` (docs/RUNBOOKS.md) |
 | ad-cleanup | hourly | deletes expired ads + S3 files |
 
 Defined in `src/jobs/schedule.js` and run by the worker through the BullMQ

@@ -40,3 +40,33 @@ exports.libpqEnv = () => {
   }
   return { PGSSLMODE: 'verify-full', PGSSLROOTCERT: process.env.DB_SSL_CA_FILE || caFile };
 };
+
+/**
+ * Full libpq environment (connection + TLS) for pg_dump / pg_restore, from
+ * DATABASE_URL or DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME. Credentials
+ * go in the environment, never on the command line (visible in ps).
+ * @param {string} [databaseUrl] overrides the configured database (restores)
+ */
+exports.pgToolEnv = (databaseUrl = process.env.DATABASE_URL) => {
+  let conn;
+  if (databaseUrl) {
+    const u = new URL(databaseUrl);
+    conn = {
+      PGHOST: u.hostname,
+      PGPORT: u.port || '5432',
+      PGUSER: decodeURIComponent(u.username),
+      PGPASSWORD: decodeURIComponent(u.password),
+      PGDATABASE: decodeURIComponent(u.pathname.slice(1)),
+    };
+  } else {
+    conn = {
+      PGHOST: process.env.DB_HOST,
+      PGPORT: String(process.env.DB_PORT || 5432),
+      PGUSER: process.env.DB_USER,
+      PGPASSWORD: process.env.DB_PASSWORD,
+      PGDATABASE: process.env.DB_NAME,
+    };
+  }
+  for (const [k, v] of Object.entries(conn)) if (v === undefined || v === '') delete conn[k];
+  return { ...conn, ...exports.libpqEnv() };
+};

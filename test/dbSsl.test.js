@@ -26,3 +26,17 @@ test('DB_SSL=disable turns TLS off (local and CI only)', () => {
   assert.equal(dbSsl.pgSsl(), false);
   assert.equal(dbSsl.libpqEnv().PGSSLMODE, 'disable');
 });
+
+test('backup/restore tools get the connection from DATABASE_URL or DB_* (never the command line)', () => {
+  process.env.DB_SSL = 'disable';
+  assert.deepEqual(dbSsl.pgToolEnv('postgres://u%40x:p%23ss@db.example.com:6543/fs_prod'), {
+    PGHOST: 'db.example.com', PGPORT: '6543', PGUSER: 'u@x', PGPASSWORD: 'p#ss', PGDATABASE: 'fs_prod', PGSSLMODE: 'disable',
+  });
+  const prev = { ...process.env };
+  try {
+    delete process.env.DATABASE_URL;
+    Object.assign(process.env, { DB_HOST: 'h', DB_USER: 'u', DB_PASSWORD: 'p', DB_NAME: 'n' });
+    delete process.env.DB_PORT;
+    assert.deepEqual(dbSsl.pgToolEnv(), { PGHOST: 'h', PGPORT: '5432', PGUSER: 'u', PGPASSWORD: 'p', PGDATABASE: 'n', PGSSLMODE: 'disable' });
+  } finally { process.env = prev; }
+});

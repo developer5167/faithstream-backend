@@ -70,27 +70,12 @@ function runBackup() {
     const fileName = `faithstream_backup_${timestamp}.backup`;
     const filePath = path.join(backupDir, fileName);
 
-    const dbUser = process.env.DB_USER;
-    const dbHost = process.env.DB_HOST;
-    const dbPort = process.env.DB_PORT;
-    const dbName = process.env.DB_NAME;
-    const dbPassword = process.env.DB_PASSWORD;
-    logger.info(`[BackupService] Starting database backup: ${fileName} targeting host ${dbHost}`);
+    logger.info(`[BackupService] Starting database backup: ${fileName}`);
 
-    // Credentials go in the environment, not the command line: arguments are
-    // visible to every process on the machine (ps). TLS is verified when a CA
-    // is configured (see config/dbSsl.js).
+    // DATABASE_URL or DB_* (both supported); credentials via the environment.
     const { spawn } = require('child_process');
     const dumpProcess = spawn('pg_dump', ['-F', 'c', '-f', filePath], {
-      env: {
-        ...process.env,
-        PGHOST: dbHost,
-        PGPORT: String(dbPort || 5432),
-        PGUSER: dbUser,
-        PGPASSWORD: dbPassword,
-        PGDATABASE: dbName,
-        ...require('../config/dbSsl').libpqEnv(),
-      },
+      env: { ...process.env, ...require('../config/dbSsl').pgToolEnv() },
     });
 
     let stderrData = '';
@@ -117,10 +102,9 @@ function runBackup() {
           const s3Key = await s3Util.uploadDatabaseBackup(filePath, fileName);
           logger.info(`[BackupService] Successfully uploaded backup to S3 at: ${s3Key}`);
           
-          finalMessage += `\n\nBackup was securely uploaded to AWS S3: ${s3Key}`;
-          
-          const downloadUrl = await s3Util.getSignedUrl(s3Key);
-          finalMessage += `\nTemporary Direct Download Link (Valid for 24h):\n${downloadUrl}`;
+          // No download link in the email: the dump holds every user's data.
+          // Restore with `npm run restore -- --s3 latest ...` (docs/RUNBOOKS.md).
+          finalMessage += `\n\nUploaded to S3: ${s3Key}`;
           
           fs.unlinkSync(filePath);
           logger.info(`[BackupService] Cleaned up local backup file from server.`);
