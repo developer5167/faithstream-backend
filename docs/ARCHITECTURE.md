@@ -82,7 +82,8 @@ by `test/layering.test.js`:
 ## API versions and contract
 The API is served at `/api/v1`. The same routes also answer at `/api`
 (no version) because installed app builds call that; keep it until no
-supported app build uses it. Paths in this document are written without
+supported app build uses it, and keep `/api/share/*` even then: links people
+shared from older builds point there. Paths in this document are written without
 the version. A breaking change goes in a new `/api/v2` router; v1 stays as
 it is.
 
