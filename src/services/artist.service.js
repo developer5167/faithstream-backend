@@ -1,6 +1,6 @@
 const artistRepo = require('../repositories/artist.repo');
 const userRepo = require('../repositories/user.repo');
-const adminLog = require('../repositories/adminAction.repo');
+const audit = require('./audit.service');
 const bcrypt = require('../utils/password.util');
 const jwt = require('../utils/jwt.util');
 const otpService = require('./otp.service');
@@ -141,12 +141,7 @@ exports.createArtistAccount = async (adminId, { name, email, artist_name, bio })
   });
 
   // Log admin action
-  await adminLog.log({
-    admin_id: adminId,
-    action_type: 'ARTIST_ACCOUNT_CREATED',
-    target_id: user.id,
-    description: `Admin created artist account for "${name}" (${email})`,
-  });
+  audit.describe({ targetId: user.id, description: `Admin created artist account for "${name}" (${email})` });
 
   // (No token is issued here: the artist logs in with the emailed credentials.
   //  A token minted outside a session could never be revoked.)

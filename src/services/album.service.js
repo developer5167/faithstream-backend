@@ -1,7 +1,7 @@
 const { AppError } = require('../utils/errors');
 const albumRepo = require('../repositories/album.repo');
 const songRepo = require('../repositories/song.repo');
-const adminLog = require('../repositories/adminAction.repo');
+const audit = require('./audit.service');
 const userRepo = require('../repositories/user.repo');
 const notificationService = require('./notification.service');
 const logger = require('../config/logger');
@@ -100,12 +100,7 @@ exports.rejectAlbum = async (albumId, reason, adminId) => {
 
   // 7. Log accurately
   if (adminId) {
-    await adminLog.log({
-      admin_id: adminId,
-      action_type: 'ALBUM_REJECTED_AND_DELETED',
-      target_id: albumId,
-      description: `Album "${album.title}" and its ${songs.length} songs were rejected and deleted by admin${reason ? `: ${reason}` : ''}`
-    });
+    audit.describe({ targetId: albumId, description: `Album "${album.title}" and its ${songs.length} songs were rejected and deleted by admin${reason ? `: ${reason}` : ''}` });
   }
 };
 
@@ -142,12 +137,7 @@ exports.createAlbumOnBehalfOfArtist = async (artistId, adminId, data) => {
     cover_image_url: data.cover_image_url
   });
 
-  await adminLog.log({
-    admin_id: adminId,
-    action_type: 'ALBUM_CREATED_FOR_ARTIST',
-    target_id: album.id,
-    description: `Admin created album "${data.title}" for artist ID ${artistId}`
-  });
+  audit.describe({ targetId: album.id, description: `Admin created album "${data.title}" for artist ID ${artistId}` });
 
   return album;
 };

@@ -1,6 +1,6 @@
 const songRepo = require('../repositories/song.repo');
 const albumRepo = require('../repositories/album.repo');
-const adminLog = require('../repositories/adminAction.repo');
+const audit = require('./audit.service');
 const userRepo = require('../repositories/user.repo');
 const notificationService = require('./notification.service');
 const { enqueueTranscode } = require('../queues');
@@ -108,12 +108,7 @@ exports.approveSong = async (songId, adminId) => {
   }
 
   if (adminId) {
-    await adminLog.log({
-      admin_id: adminId,
-      action_type: 'SONG_APPROVED',
-      target_id: songId,
-      description: 'Song approved by admin'
-    });
+    audit.describe({ targetId: songId, description: 'Song approved by admin' });
   }
 };
 
@@ -140,12 +135,7 @@ exports.rejectSong = async (songId, reason, adminId) => {
 
   // 4. Log the action
   if (adminId) {
-    await adminLog.log({
-      admin_id: adminId,
-      action_type: 'SONG_REJECTED_AND_DELETED',
-      target_id: songId,
-      description: `Song "${song.title}" rejected and deleted by admin${reason ? `: ${reason}` : ''}`
-    });
+    audit.describe({ targetId: songId, description: `Song "${song.title}" rejected and deleted by admin${reason ? `: ${reason}` : ''}` });
   }
 };
 
@@ -178,12 +168,7 @@ exports.createSongOnBehalfOfArtist = async (artistId, adminId, data) => {
 
   await queueTranscode(song);
 
-  await adminLog.log({
-    admin_id: adminId,
-    action_type: 'SONG_CREATED_FOR_ARTIST',
-    target_id: song.id,
-    description: `Admin created song "${data.title}" for artist ID ${artistId}`
-  });
+  audit.describe({ targetId: song.id, description: `Admin created song "${data.title}" for artist ID ${artistId}` });
 
   return song;
 };

@@ -9,6 +9,7 @@ const applicationMedia = requireOwnedMedia(['govt_id_url', 'selfie_video_url'], 
 const artistController = require('../controllers/artist.controller');
 const auth = require('../middlewares/auth.middleware');
 const admin = require('../middlewares/admin.middleware');
+const { audit } = require('../middlewares/audit.middleware');
 
 // user → request artist access
 router.post('/request', auth, validate(schemas.artist.request), applicationMedia, artistController.requestArtist);
@@ -24,11 +25,9 @@ router.get('/:id', auth, validate(schemas.artist.byId), artistController.getArti
 router.get('/admin/requests', auth, admin, artistController.getArtistRequests);
 
 // admin → approve artist
-router.post('/admin/approve', auth, admin, validate(schemas.artist.approve), artistController.approveArtist);
-
+router.post('/admin/approve', auth, admin, validate(schemas.artist.approve), audit('ARTIST_APPROVED', { target: 'user', id: (req) => req.body.artistId }), artistController.approveArtist);
 // admin → reject artist
-router.post('/admin/reject', auth, admin, validate(schemas.artist.reject), artistController.rejectArtist);
-
+router.post('/admin/reject', auth, admin, validate(schemas.artist.reject), audit('ARTIST_REJECTED', { target: 'user', id: (req) => req.body.artistId }), artistController.rejectArtist);
 // admin → get verified artists
 router.get('/admin/verified', auth, admin, validate(schemas.artist.verified), artistController.getVerifiedArtists);
 

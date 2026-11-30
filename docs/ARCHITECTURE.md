@@ -178,6 +178,19 @@ development prints readable text (`LOG_FORMAT=json|pretty`, `LOG_LEVEL`).
   stack. Pass details as fields (`logger.error('Payout failed', { err })`)
   and keep emails and tokens out of message text.
 
+## Audit log
+Table `admin_actions`, append-only (a trigger refuses UPDATE and DELETE).
+Each entry: actor (admin, user or system), action, target type and id,
+description, metadata (route params and request body, secrets redacted),
+IP and request id. Admins read it at `GET /admin/audit-logs`.
+- Routes record with `audit('ACTION', { target, id })`
+  (`src/middlewares/audit.middleware.js`), after the response succeeds.
+  `test/audit.test.js` fails if an admin write route has none. Users'
+  bank-detail changes, withdrawal requests and account deletion are recorded
+  too.
+- Services add what only they know (the title of a song they deleted) with
+  `auditService.describe()`; jobs call `auditService.record()`.
+
 ## Security model (summary)
 - Access JWT 1 h + refresh JWT 30 d, a session id per device, and a Redis
   blocklist for revoked tokens and sessions. Admin rights are re-checked in

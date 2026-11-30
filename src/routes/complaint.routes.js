@@ -4,6 +4,7 @@ const schemas = require('../validators/requests');
 const controller = require('../controllers/complaint.controller');
 const auth = require('../middlewares/auth.middleware');
 const admin = require('../middlewares/admin.middleware');
+const { audit } = require('../middlewares/audit.middleware');
 
 // user reports a song
 router.post('/', auth, validate(schemas.complaint.create), controller.createComplaint);
@@ -18,9 +19,7 @@ router.get('/admin', auth, admin, controller.getComplaints);
 router.get('/admin/search-songs', auth, admin, validate(schemas.complaint.searchSongs), controller.searchSongs);
 
 // admin links a song to a complaint
-router.post('/admin/link-content', auth, admin, validate(schemas.complaint.linkContent), controller.linkContent);
-
+router.post('/admin/link-content', auth, admin, validate(schemas.complaint.linkContent), audit('COMPLAINT_LINKED', { target: 'complaint', id: (req) => req.body.complaint_id }), controller.linkContent);
 // admin resolves complaint
-router.post('/admin/resolve', auth, admin, validate(schemas.complaint.resolve), controller.resolveComplaint);
-
+router.post('/admin/resolve', auth, admin, validate(schemas.complaint.resolve), audit('COMPLAINT_RESOLVED', { target: 'complaint', id: (req) => req.body.complaint_id }), controller.resolveComplaint);
 module.exports = router;

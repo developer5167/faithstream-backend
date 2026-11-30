@@ -1,6 +1,6 @@
 const songRepo = require('../repositories/song.repo');
 const notificationService = require('./notification.service');
-const adminLog = require('../repositories/adminAction.repo');
+const audit = require('./audit.service');
 const { AppError } = require('../utils/errors');
 const logger = require('../config/logger');
 
@@ -29,12 +29,7 @@ exports.mergeSongs = async (masterId, duplicateId, adminId) => {
 
     // Log the admin action
     if (adminId) {
-        await adminLog.log({
-            admin_id: adminId,
-            action_type: 'SONG_MERGED',
-            target_id: masterId,
-            description: `Merged duplicate song "${duplicateSong.title}" (ID: ${duplicateId}) into master song (ID: ${masterId})`
-        });
+        audit.describe({ targetId: masterId, description: `Merged duplicate song "${duplicateSong.title}" (ID: ${duplicateId}) into master song (ID: ${masterId})` });
     }
 
     // Notify original artist

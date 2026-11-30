@@ -8,6 +8,7 @@ const profileMedia = requireOwnedMedia(['profile_pic_url'], {
 });
 const userController = require('../controllers/user.controller');
 const auth = require('../middlewares/auth.middleware');
+const { audit } = require('../middlewares/audit.middleware');
 
 // Get user profile
 router.get('/profile', auth, userController.getProfile);
@@ -16,6 +17,5 @@ router.get('/profile', auth, userController.getProfile);
 router.put('/profile', auth, validate(schemas.user.updateProfile), profileMedia, userController.updateProfile);
 
 // Delete account (App Store required)
-router.delete('/profile', auth, userController.deleteAccount);
-
+router.delete('/profile', auth, audit('ACCOUNT_DELETED', { target: 'user', id: (req) => req.user.id, actor: 'user' }), userController.deleteAccount);
 module.exports = router;

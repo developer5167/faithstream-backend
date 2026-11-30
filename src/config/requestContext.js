@@ -19,7 +19,7 @@ function middleware(req, res, next) {
   const incoming = req.get('x-request-id');
   req.id = incoming && SAFE_ID.test(incoming) ? incoming : randomUUID();
   res.set('X-Request-Id', req.id);
-  storage.run({ requestId: req.id }, next);
+  storage.run({ requestId: req.id, ip: req.ip }, next);
 }
 
 /** Record who is signed in on the current context (called by auth middlewares). */

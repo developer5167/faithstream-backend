@@ -9,6 +9,7 @@ const controller = require('../controllers/ad.controller');
 const auth = require('../middlewares/auth.middleware');
 const advertiserAuth = require('../middlewares/advertiser_auth.middleware');
 const admin = require('../middlewares/admin.middleware');
+const { audit } = require('../middlewares/audit.middleware');
 
 // Public or User fetching ads
 router.get('/next', validate(schemas.ad.next), controller.getNextAd);
@@ -28,6 +29,5 @@ router.delete('/my/:id', advertiserAuth, validate(schemas.ad.byId), controller.d
 
 // Admin Actions
 router.get('/admin/pending', auth, admin, controller.getPendingAds);
-router.patch('/admin/:id/review', auth, admin, validate(schemas.ad.review), controller.reviewAd);
-
+router.patch('/admin/:id/review', auth, admin, validate(schemas.ad.review), audit('AD_REVIEWED', { target: 'ad', id: (req) => req.params.id }), controller.reviewAd);
 module.exports = router;

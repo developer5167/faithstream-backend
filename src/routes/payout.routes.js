@@ -4,6 +4,7 @@ const schemas = require('../validators/requests');
 const controller = require('../controllers/payout.controller');
 const auth       = require('../middlewares/auth.middleware');
 const artist     = require('../middlewares/artist.middleware');
+const { audit } = require('../middlewares/audit.middleware');
 
 // All routes require authentication
 
@@ -14,11 +15,9 @@ router.get('/earnings', auth, artist, controller.getEarnings);
 router.get('/bank-details', auth, artist, controller.getBankDetails);
 
 // POST /api/payouts/bank-details     — save / update bank / UPI info
-router.post('/bank-details', auth, artist, validate(schemas.payout.bankDetails), controller.saveBankDetails);
-
+router.post('/bank-details', auth, artist, validate(schemas.payout.bankDetails), audit('BANK_DETAILS_CHANGED', { target: 'user', id: (req) => req.user.id, actor: 'user' }), controller.saveBankDetails);
 // POST /api/payouts/withdraw         — create a withdrawal request
-router.post('/withdraw', auth, artist, validate(schemas.payout.withdraw), controller.requestWithdrawal);
-
+router.post('/withdraw', auth, artist, validate(schemas.payout.withdraw), audit('WITHDRAWAL_REQUESTED', { target: 'user', id: (req) => req.user.id, actor: 'user' }), controller.requestWithdrawal);
 // GET  /api/payouts/requests         — artist's own payout request history
 router.get('/requests', auth, artist, controller.getMyPayoutRequests);
 

@@ -4,6 +4,7 @@ const schemas = require('../validators/requests');
 const ctrl    = require('../controllers/subscription.controller');
 const auth    = require('../middlewares/auth.middleware');
 const admin   = require('../middlewares/admin.middleware');
+const { audit } = require('../middlewares/audit.middleware');
 
 // ── User routes ───────────────────────────────────────────────────────────────
 // Create Razorpay order for razorpay_flutter plugin
@@ -54,6 +55,5 @@ router.get('/payment/cancel', (req, res) => {
 // ── Admin routes ──────────────────────────────────────────────────────────────
 router.get('/admin', auth, admin, validate(schemas.subscription.adminList), ctrl.adminList);
 router.get('/admin/stats', auth, admin, validate(schemas.subscription.adminStats), ctrl.adminStats);
-router.post('/admin/grant', auth, admin, validate(schemas.subscription.grant), ctrl.adminGrant);
-
+router.post('/admin/grant', auth, admin, validate(schemas.subscription.grant), audit('SUBSCRIPTION_CHANGED_BY_ADMIN', { target: 'user', id: (req) => req.body.userId }), ctrl.adminGrant);
 module.exports = router;

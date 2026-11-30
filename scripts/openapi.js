@@ -44,19 +44,6 @@ function parameters(where, schema) {
   }));
 }
 
-/** Walks one router: yields { method, path, handles } with router-level middlewares included. */
-function* routesOf(router) {
-  const shared = [];
-  for (const layer of router.stack) {
-    if (!layer.route) { shared.push(layer.handle); continue; }
-    const { route } = layer;
-    for (const method of Object.keys(route.methods)) {
-      if (method === '_all') continue;
-      yield { method, path: route.path, handles: [...shared, ...route.stack.map((l) => l.handle)] };
-    }
-  }
-}
-
 function operation(mw, mount, method, routePath, handles) {
   const has = (fn) => handles.includes(fn);
   const schemas = Object.assign({}, ...handles.filter((h) => h.schemas).map((h) => h.schemas));
@@ -91,15 +78,12 @@ function operation(mw, mount, method, routePath, handles) {
 }
 
 function buildSpec() {
-  const { MOUNTS } = require('../src/routes');
+  const { routeTable } = require('../src/routes');
   const mw = middlewares();
   const paths = {};
-  for (const [mount, , router] of MOUNTS) {
-    for (const { method, path: routePath, handles } of routesOf(router)) {
-      const full = (mount + routePath).replace(/\/$/, '') || '/';
-      const key = full.replace(/:(\w+)/g, '{$1}');
-      (paths[key] ||= {})[method] = operation(mw, mount, method, routePath, handles);
-    }
+  for (const { mount, method, path: full, routePath, handles } of routeTable()) {
+    const key = full.replace(/:(\w+)/g, '{$1}');
+    (paths[key] ||= {})[method] = operation(mw, mount, method, routePath, handles);
   }
   return {
     openapi: '3.1.0',

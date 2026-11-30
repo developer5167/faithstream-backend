@@ -54,4 +54,26 @@ function buildApiRouter() {
   return api;
 }
 
-module.exports = { MOUNTS, buildApiRouter };
+/**
+ * Every route as { mount, method, path (full, Express syntax), routePath, handles },
+ * handles including the router-level middlewares that run before it.
+ * Used by scripts/openapi.js and the route-rule tests.
+ */
+function routeTable() {
+  const out = [];
+  for (const [mount, , router] of MOUNTS) {
+    const shared = [];
+    for (const layer of router.stack) {
+      if (!layer.route) { shared.push(layer.handle); continue; }
+      const { route } = layer;
+      for (const method of Object.keys(route.methods)) {
+        if (method === '_all') continue;
+        const path = (mount + route.path).replace(/\/$/, '') || '/';
+        out.push({ mount, method, path, routePath: route.path, handles: [...shared, ...route.stack.map((l) => l.handle)] });
+      }
+    }
+  }
+  return out;
+}
+
+module.exports = { MOUNTS, buildApiRouter, routeTable };
