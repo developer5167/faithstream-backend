@@ -1,5 +1,5 @@
 const albumService = require('../services/album.service');
-const { sendError, publicMessage } = require('../utils/errors');
+const { sendError } = require('../utils/errors');
 
 exports.createAlbum = async (req, res) => {
   try {
@@ -38,7 +38,7 @@ exports.getAlbumTracks = async (req, res) => {
     const result = await albumService.getAlbumTracks(req.params.albumId);
     res.json(result);
   } catch (error) {
-    res.status(error.message === 'Album not found' ? 404 : 400).json({ error: publicMessage(error) });
+    sendError(res, error);
   }
 };
 exports.getAlbumTracksForUser = async (req, res) => {
@@ -46,7 +46,7 @@ exports.getAlbumTracksForUser = async (req, res) => {
     const result = await albumService.getAlbumTracksForUser(req.params.albumId);
     res.json(result);
   } catch (error) {
-    res.status(error.message === 'Album not found' ? 404 : 400).json({ error: publicMessage(error) });
+    sendError(res, error);
   }
 };
 
@@ -91,7 +91,7 @@ exports.updateAlbum = async (req, res) => {
     );
     res.json(album);
   } catch (error) {
-    res.status(error.message === 'Album not found' ? 404 : 400).json({ error: publicMessage(error) });
+    sendError(res, error);
   }
 };
 
@@ -103,7 +103,7 @@ exports.updateAlbumByAdmin = async (req, res) => {
     );
     res.json(album);
   } catch (error) {
-    res.status(error.message === 'Album not found' ? 404 : 400).json({ error: publicMessage(error) });
+    sendError(res, error);
   }
 };
 

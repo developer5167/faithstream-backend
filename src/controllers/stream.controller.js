@@ -13,6 +13,10 @@ exports.getStreamUrl = async (req, res) => {
   res.json({ url });
 };
 
+exports.getDownloadUrl = async (req, res) => {
+  res.json({ url: await streamService.getDownloadUrl(req.params.songId) });
+};
+
 exports.getHlsPlaylist = async (req, res) => {
   try {
     const { songId } = req.params;

@@ -63,18 +63,10 @@ exports.getStreamUrl = async (songId, userId, sessionId) => {
     throw new AppError('Song not available');
   }
 
-  // Check subscription and enforce daily free limit
-  const subscriptionRepo = require('../repositories/subscription.repo');
-  const hasPremium = await subscriptionRepo.hasActiveSubscription(userId);
-  
-  if (!hasPremium) {
-     const todayStr = new Date().toISOString().split('T')[0];
-     const cacheKey = `daily_plays:${userId}:${songId}:${todayStr}`;
-     
-     let currentPlays = await redisClient.get(cacheKey);
-     if (currentPlays && parseInt(currentPlays, 10) >= 2) {
-       throw new AppError('DAILY_LIMIT_REACHED');
-     }
+  // Premium: unlimited. Free: FREE_PLAYS_PER_SONG_PER_DAY per song.
+  if (!(await subscriptionRepo.hasActiveSubscription(userId))) {
+    const plays = Number(await redisClient.get(dailyPlaysKey(userId, songId))) || 0;
+    if (plays >= FREE_PLAYS_PER_SONG_PER_DAY) throw new AppError('DAILY_LIMIT_REACHED', 403);
   }
 
   await exports.issuePlayTicket(userId, song.id);
@@ -112,6 +104,18 @@ exports.getHlsPlaylist = async (songId, userId) => {
 // Separate endpoint: update recently-played only, no stream count
 exports.logRecentlyPlayed = async (songId, userId) => {
   await recentlyPlayedRepo.upsert(userId, songId);
+};
+
+/**
+ * Short-lived link to a released song's original audio, for offline
+ * downloads (subscribers only; the route checks the subscription).
+ */
+exports.getDownloadUrl = async (songId) => {
+  const song = await songRepo.findApprovedById(songId);
+  if (!song) throw new AppError('Song not available', 404);
+  const key = s3Util.toKey(song.audio_original_url);
+  if (!key || !s3Util.isMediaKey(key)) throw new AppError('Song audio not found', 404);
+  return s3Util.getSignedUrl(key, 10 * 60);
 };
 
 const FREE_PLAYS_PER_SONG_PER_DAY = 2;

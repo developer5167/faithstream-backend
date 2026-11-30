@@ -6,7 +6,7 @@ const artistController = require('../controllers/artist.controller');
 const authMiddleware = require('../middlewares/auth.middleware');
 router.use(authMiddleware);
 
-router.get('/:artistId', validate(schemas.verifiedArtist.artistId), artistController.getVerifiedArtistById);
+router.get('/:artistId', validate(schemas.verifiedArtist.artistId), artistController.getArtistProfile);
 router.get('/:artistId/songs', validate(schemas.verifiedArtist.artistId), artistController.getArtistSongs);
 router.get('/:artistId/albums', validate(schemas.verifiedArtist.artistId), artistController.getArtistAlbums);
 

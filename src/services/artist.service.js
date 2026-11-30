@@ -96,6 +96,15 @@ exports.getVerifiedArtistById = async (artistId) => {
   return artist;
 };
 
+// Fields only admins may see (contact details, who verified them).
+const PRIVATE_ARTIST_FIELDS = ['email', 'phone', 'verified_by', 'verified_by_name'];
+
+/** An approved artist's profile as any signed-in user may see it. */
+exports.getPublicArtistById = async (artistId) => {
+  const artist = await exports.getVerifiedArtistById(artistId);
+  return Object.fromEntries(Object.entries(artist).filter(([k]) => !PRIVATE_ARTIST_FIELDS.includes(k)));
+};
+
 exports.getSupportingLinks = async (artistId) => {
   return artistRepo.getSupportingLinks(artistId);
 };

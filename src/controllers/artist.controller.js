@@ -63,9 +63,10 @@ exports.getArtistAlbums = async (req, res) => {
   res.json(albums);
 };
 
+// Public profile (no email/phone): /artist/:id and /artist/verified/:artistId
 exports.getArtistProfile = async (req, res) => {
   try {
-    const artist = await artistService.getVerifiedArtistById(req.params.id);
+    const artist = await artistService.getPublicArtistById(req.params.id ?? req.params.artistId);
     res.json(artist);
   } catch (error) {
     sendError(res, error);

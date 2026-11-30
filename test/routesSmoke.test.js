@@ -123,8 +123,18 @@ test('HLS playlist URLs use the public API origin (APP_BASE_URL), not localhost'
   }
 });
 
-test('stream URLs need an active subscription', async () => {
-  const r = await call(`/stream/${songOfOther}/url`, { token: tokenFor(user) });
-  assert.equal(r.status, 403);
-  assert.match(r.body.error, /Subscription required/);
+test('free users get stream URLs up to the daily limit; downloads need a subscription', async () => {
+  const listener = await createUser('Free Listener');
+  const t = tokenFor(listener);
+  const first = await call(`/stream/${songOfOther}/url`, { token: t });
+  assert.equal(first.status, 200);
+  assert.ok(first.body.url);
+  await redis.set(`daily_plays:${listener}:${songOfOther}:${new Date().toISOString().slice(0, 10)}`, '2');
+  const capped = await call(`/stream/${songOfOther}/url`, { token: t });
+  assert.equal(capped.status, 403);
+  assert.equal(capped.body.error, 'DAILY_LIMIT_REACHED');
+
+  const dl = await call(`/stream/${songOfOther}/download-url`, { token: t });
+  assert.equal(dl.status, 403);
+  assert.match(dl.body.error, /Subscription required/);
 });

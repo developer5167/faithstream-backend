@@ -106,16 +106,17 @@ exports.rejectAlbum = async (albumId, reason, adminId) => {
 
 exports.getAlbumTracks = async (albumId) => {
   const album = await albumRepo.findById(albumId);
-  if (!album) throw new AppError('Album not found');
+  if (!album) throw new AppError('Album not found', 404);
   const songs = await songRepo.findByAlbum(albumId);
   return { album, songs };
 };
 
+/** A released album and its released tracks (drafts and pending ones stay private). */
 exports.getAlbumTracksForUser = async (albumId) => {
   const album = await albumRepo.findById(albumId);
-  if (!album) throw new AppError('Album not found');
-  const songs = await songRepo.findByAlbum(albumId);
-  return {album, songs };
+  if (!album || album.status !== 'APPROVED') throw new AppError('Album not found', 404);
+  const songs = (await songRepo.findByAlbum(albumId)).filter((s) => s.status === 'APPROVED');
+  return { album, songs };
 };
 
 exports.createAlbumOnBehalfOfArtist = async (artistId, adminId, data) => {
@@ -146,7 +147,7 @@ exports.updateAlbum = async (albumId, user, data) => {
   // Verify album exists
   const album = await albumRepo.findById(albumId);
   if (!album) {
-    throw new AppError('Album not found');
+    throw new AppError('Album not found', 404);
   }
   
   // Get the artist associated with this album
@@ -162,7 +163,7 @@ exports.updateAlbum = async (albumId, user, data) => {
   
   // Artists can only update their own albums, admins can update any album
   if (!user.is_admin && album.artist_user_id !== user.id) {
-    throw new AppError('You can only update your own albums');
+    throw new AppError('You can only update your own albums', 403);
   }
   
   if (album.status !== 'DRAFT') {
@@ -176,7 +177,7 @@ exports.updateAlbumByAdmin = async (albumId, data) => {
   // Admin can update any album in DRAFT status
   const album = await albumRepo.findById(albumId);
   if (!album) {
-    throw new AppError('Album not found');
+    throw new AppError('Album not found', 404);
   }
   if (album.status !== 'DRAFT') {
     throw new AppError('Cannot update album that has been submitted or approved');
@@ -188,7 +189,7 @@ exports.updateAlbumByAdmin = async (albumId, data) => {
 exports.getAlbumDetails = async (albumId) => {
   const album = await albumRepo.findFullDetailsById(albumId);
   if (!album) {
-    throw new AppError('Album not found');
+    throw new AppError('Album not found', 404);
   }
   return album;
 };

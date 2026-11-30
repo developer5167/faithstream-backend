@@ -182,7 +182,7 @@ exports.updateSong = async (songId, artistId, isAdmin, data) => {
 
   // Check authorization - artist can only update their own songs, admin can update any
   if (!isAdmin && song.artist_user_id !== artistId) {
-    throw new AppError('You can only update your own songs');
+    throw new AppError('You can only update your own songs', 403);
   }
 
   // Only allow updates if song is in DRAFT status, unless admin
