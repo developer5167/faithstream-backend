@@ -1,5 +1,5 @@
 const db = require('../config/db');
-const logger = require('../config/logger');
+const { withTransaction } = require('./tx');
 
 exports.create = async (data) => {
   const query = `
@@ -71,12 +71,15 @@ exports.updateStatus = async (adId, status) => {
   return res.rows[0];
 };
 
+// What an ad has spent today (UTC), from the ledger: spend rows are negative.
+const SPENT_TODAY = `COALESCE((SELECT -SUM(wt.amount) FROM wallet_transactions wt
+  WHERE wt.ad_id = a.id AND wt.created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'), 0)`;
+
+/**
+ * Next ad to show: approved, running now, advertiser has money, today's
+ * budget not used up; least-shown first.
+ */
 exports.getNextAd = async (adType) => {
-  // 1. Status is APPROVED
-  // 2. Event is currently active (start_time <= NOW <= end_time)
-  // 3. Advertiser has a positive wallet balance
-  // 4. Ad hasn't exceeded its daily budget
-  // 5. Prioritize ads with the lowest view count (Least-Served First)
   const res = await db.query(
     `SELECT a.* FROM advertisements a
      JOIN advertisers adv ON a.advertiser_id = adv.id
@@ -85,9 +88,7 @@ exports.getNextAd = async (adType) => {
        AND a.start_time <= NOW()
        AND a.end_time >= NOW()
        AND adv.wallet_balance > 0
-       -- Ensure we haven't blown the daily budget
-       -- (total_spend should be reset nightly, or calculated dynamically)
-       AND a.total_spend < a.daily_budget_limit 
+       AND ${SPENT_TODAY} < a.daily_budget_limit
      ORDER BY a.views_count ASC
      LIMIT 1`,
     [adType]
@@ -95,85 +96,48 @@ exports.getNextAd = async (adType) => {
   return res.rows[0];
 };
 
-exports.trackEvent = async (adId, userId, eventType) => {
-  const client = await db.connect();
-  try {
-    await client.query('BEGIN');
+// Billing model per ad type: impressions (CPM) or clicks (CPC).
+const BILLED = { VIEW: ['POWER_VIDEO', 'APP_OPEN'], CLICK: ['COVER_OVERLAY'] };
 
-    // 1. Log the event
-    await client.query(
-      `INSERT INTO ad_analytics (ad_id, user_id, event_type) VALUES ($1, $2, $3)`,
-      [adId, userId, eventType]
-    );
+/**
+ * Records a VIEW or CLICK and charges the advertiser for it, in one
+ * transaction. Only ads that are approved and running now are counted.
+ * The charge is skipped (event still counted) when it would exceed the
+ * ad's budget for today or the advertiser's balance: wallets never go
+ * negative. Repeat events are filtered before this (ad.service).
+ * @returns {Promise<{ counted: boolean, charged: number }>}
+ */
+exports.trackEvent = (adId, userId, eventType) => withTransaction(async (client) => {
+  const { rows: [ad] } = await client.query(
+    `SELECT a.id, a.advertiser_id, a.ad_type, a.cpc_rate, a.cpm_rate, a.daily_budget_limit, ${SPENT_TODAY} AS spent_today
+     FROM advertisements a
+     WHERE a.id = $1 AND a.status = 'APPROVED' AND a.start_time <= NOW() AND a.end_time >= NOW()
+     FOR UPDATE`,
+    [adId]
+  );
+  if (!ad) return { counted: false, charged: 0 };
 
-    // 2. Determine Cost & Deduction Details
-    let metricField = null;
-    let costField = null;
-    let txType = null;
+  await client.query(`INSERT INTO ad_analytics (ad_id, user_id, event_type) VALUES ($1, $2, $3)`, [adId, userId, eventType]);
+  const metric = eventType === 'VIEW' ? 'views_count' : 'clicks_count';
+  await client.query(`UPDATE advertisements SET ${metric} = ${metric} + 1 WHERE id = $1`, [adId]);
 
-    if (eventType === 'VIEW') {
-      metricField = 'views_count';
-      // If it's a VIEW, we only charge if it's a POWER_VIDEO (CPM model)
-      costField = 'cpm_rate / 1000'; 
-      txType = 'SPEND_CPM';
-    } else if (eventType === 'CLICK') {
-      metricField = 'clicks_count';
-      // If it's a CLICK, we only charge for COVER_OVERLAY (CPC model)
-      costField = 'cpc_rate';
-      txType = 'SPEND_CPC';
-    }
+  if (!BILLED[eventType]?.includes(ad.ad_type)) return { counted: true, charged: 0 };
+  const cost = eventType === 'VIEW' ? Number(ad.cpm_rate) / 1000 : Number(ad.cpc_rate);
+  if (!(cost > 0) || Number(ad.spent_today) + cost > Number(ad.daily_budget_limit)) return { counted: true, charged: 0 };
 
-    if (metricField) {
-      // 3. Update the ad metrics and get cost data
-      const adRes = await client.query(
-        `UPDATE advertisements 
-         SET ${metricField} = ${metricField} + 1 
-         WHERE id = $1 
-         RETURNING advertiser_id, ad_type, cpc_rate, cpm_rate`,
-        [adId]
-      );
-      
-      const adData = adRes.rows[0];
+  const { rowCount } = await client.query(
+    `UPDATE advertisers SET wallet_balance = wallet_balance - $2 WHERE id = $1 AND wallet_balance >= $2`,
+    [ad.advertiser_id, cost]
+  );
+  if (rowCount === 0) return { counted: true, charged: 0 }; // not enough balance left
 
-      // 4. Determine if we should deduct money
-      let amountToDeduct = 0;
-      // POWER_VIDEO and APP_OPEN are both CPM (impression-based) ad types
-      if (eventType === 'VIEW' && (adData.ad_type === 'POWER_VIDEO' || adData.ad_type === 'APP_OPEN')) {
-        amountToDeduct = parseFloat(adData.cpm_rate) / 1000;
-      } else if (eventType === 'CLICK' && adData.ad_type === 'COVER_OVERLAY') {
-        amountToDeduct = parseFloat(adData.cpc_rate);
-      }
-
-      if (amountToDeduct > 0) {
-        // Log transaction (negative amount)
-        await client.query(
-          `INSERT INTO wallet_transactions (advertiser_id, amount, type, ad_id)
-           VALUES ($1, $2, $3, $4)`,
-          [adData.advertiser_id, -amountToDeduct, txType, adId]
-        );
-
-        // Update ad spend
-        await client.query(
-          `UPDATE advertisements SET total_spend = total_spend + $2 WHERE id = $1`,
-          [adId, amountToDeduct]
-        );
-
-        // Deduct from wallet
-        await client.query(
-          `UPDATE advertisers SET wallet_balance = wallet_balance - $2 WHERE id = $1`,
-          [adData.advertiser_id, amountToDeduct]
-        );
-      }
-    }
-
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    logger.error('Failed to track ad event and deduct wallet', { err: err });
-  } finally {
-    client.release();
-  }
-};
+  await client.query(
+    `INSERT INTO wallet_transactions (advertiser_id, amount, type, ad_id) VALUES ($1, $2, $3, $4)`,
+    [ad.advertiser_id, -cost, eventType === 'VIEW' ? 'SPEND_CPM' : 'SPEND_CPC', adId]
+  );
+  await client.query(`UPDATE advertisements SET total_spend = total_spend + $2 WHERE id = $1`, [adId, cost]);
+  return { counted: true, charged: cost };
+});
 
 exports.getExpiredWithS3Keys = async () => {
   const res = await db.query(

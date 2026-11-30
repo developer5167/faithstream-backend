@@ -1,3 +1,4 @@
+const redisClient = require('../config/redis');
 const adRepo = require('../repositories/ad.repo');
 const { AppError } = require('../utils/errors');
 
@@ -52,8 +53,16 @@ exports.getNextAd = async (adType) => {
   return await adRepo.getNextAd(adType);
 };
 
+// One billable event per user per ad per window: replays of /ads/track
+// can't drain an advertiser's wallet.
+const REPEAT_WINDOW_SECONDS = { VIEW: 30 * 60, CLICK: 24 * 3600 };
+
 exports.trackAdEvent = async (adId, userId, eventType) => {
-  await adRepo.trackEvent(adId, userId, eventType);
+  const first = await redisClient.set(`ad_event:${eventType}:${adId}:${userId}`, '1', {
+    NX: true, EX: REPEAT_WINDOW_SECONDS[eventType],
+  });
+  if (!first) return { counted: false, charged: 0 };
+  return adRepo.trackEvent(adId, userId, eventType);
 };
 
 exports.reviewAd = async (adId, status) => {
