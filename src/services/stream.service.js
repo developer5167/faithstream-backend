@@ -8,6 +8,7 @@ const redisClient = require('../config/redis');
 const jwtUtil = require('../utils/jwt.util');
 const { AppError } = require('../utils/errors');
 const { publicApiUrl } = require('../config/appEnv');
+const { counters } = require('../config/metrics');
 const logger = require('../config/logger');
 
 // ── Play counting (artists are paid per counted play) ──────────────────────
@@ -125,6 +126,7 @@ const dailyPlaysKey = (userId, songId) =>
  */
 exports.logPlay = async (userId, songId, durationSeconds) => {
   const verdict = await exports.checkPlay(userId, songId, durationSeconds);
+  counters.plays.inc({ verdict });
   if (verdict === 'counted') {
     await recordCountedPlay({ songId, userId, duration: durationSeconds });
   }

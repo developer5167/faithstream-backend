@@ -7,6 +7,7 @@ const redisClient = require('../config/redis');
 const notificationService = require('./notification.service');
 const { AppError } = require('../utils/errors');
 const { publicApiUrl } = require('../config/appEnv');
+const { counters } = require('../config/metrics');
 const logger = require('../config/logger');
 
 const RAZORPAY_KEY_ID     = process.env.RAZORPAY_KEY_ID;
@@ -38,6 +39,7 @@ async function applyPremiumPayment({ userId, payment, orderId }) {
     paidAt: payment.created_at ? new Date(payment.created_at * 1000) : new Date(),
   });
   await redisClient.del(`sub_status:${userId}`).catch(() => {});
+  counters.payments.inc({ kind: 'subscription', result: result.applied ? 'credited' : 'repeat' });
 
   if (result.applied) {
     Promise.resolve(notificationService.sendToUser(

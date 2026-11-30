@@ -1,4 +1,5 @@
 const logger = require('../config/logger');
+const { observeRequest } = require('../config/metrics');
 
 /**
  * One log line per request: method, path (secret query values redacted, e.g.
@@ -11,7 +12,9 @@ module.exports = (req, res, next) => {
   const start = process.hrtime.bigint();
 
   res.on('finish', () => {
-    const durationMs = Math.round(Number(process.hrtime.bigint() - start) / 1e6);
+    const durationNs = Number(process.hrtime.bigint() - start);
+    const durationMs = Math.round(durationNs / 1e6);
+    observeRequest(req, res.statusCode, durationNs / 1e9);
     const url = logger.redactUrl(req.originalUrl);
     const { statusCode: status } = res;
     const meta = { method: req.method, url, status, durationMs, ip: req.ip };

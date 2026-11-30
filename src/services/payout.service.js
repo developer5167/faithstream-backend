@@ -6,6 +6,7 @@ const streamRepo = require('../repositories/stream.repo');
 const subRepo    = require('../repositories/subscription.repo');
 const { AppError } = require('../utils/errors');
 const logger = require('../config/logger');
+const { counters } = require('../config/metrics');
 
 const MIN_WITHDRAWAL_AMOUNT = 100; // ₹100 minimum
 const PLATFORM_CUT = 0.30;
@@ -168,6 +169,7 @@ exports.approvePayoutRequest = async (requestId, adminId) => {
   try {
     razorpayPayoutId = await _sendRazorpayPayout(request);
   } catch (err) {
+    counters.payouts.inc({ result: 'failed' });
     await withTransaction(async (client) => {
       await payoutRepo.refundWallet(client, request.artist_user_id, request.amount);
       await payoutRepo.updatePayoutRequest(requestId, { status: 'FAILED', failure_reason: err.message }, client);
@@ -176,6 +178,7 @@ exports.approvePayoutRequest = async (requestId, adminId) => {
   }
 
   await payoutRepo.updatePayoutRequest(requestId, { status: 'COMPLETED', razorpay_payout_id: razorpayPayoutId });
+  counters.payouts.inc({ result: 'completed' });
 
   notificationService.sendToUser(
     request.artist_user_id,

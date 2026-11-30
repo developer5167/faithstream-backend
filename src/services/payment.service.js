@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const walletRepo = require('../repositories/wallet.repo');
 const { withTransaction } = require('../repositories/tx');
 const { AppError } = require('../utils/errors');
+const { counters } = require('../config/metrics');
 
 class PaymentService {
   constructor() {
@@ -60,6 +61,7 @@ class PaymentService {
     // 3. Record once and credit, atomically
     return withTransaction(async (client) => {
       const credited = await walletRepo.insertDeposit(client, { advertiserId, amountInr, paymentId });
+      counters.payments.inc({ kind: 'ad_wallet', result: credited ? 'credited' : 'repeat' });
       const balance = credited
         ? await walletRepo.credit(client, advertiserId, amountInr)
         : await walletRepo.getBalance(advertiserId, client); // already credited (retry, double click, replay)

@@ -49,7 +49,7 @@ test('only repositories run SQL', () => {
 
 test('routes and controllers go through services', () => {
   const forbidden = /^(config\/(db|redis)|repositories\/|queues\/)/;
-  const exempt = new Set(['routes/health.routes.js']);
+  const exempt = new Set(['routes/health.routes.js', 'routes/metrics.routes.js']); // infrastructure: read Redis/queues
   const bad = violations(inLayer('routes', 'controllers').filter((f) => !exempt.has(f.rel)), (f) =>
     f.imports.filter((i) => forbidden.test(i)).map((i) => `imports ${i}`));
   assert.deepEqual(bad, []);

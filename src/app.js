@@ -61,6 +61,12 @@ app.use(require("./middlewares/csrf.middleware")(ALLOWED_ORIGINS));
 // Default JSON parser with size limit (registered AFTER webhook route)
 app.use(express.json({ limit: '1mb' }));
 
+/* -------------------- METRICS -------------------- */
+
+// Prometheus scrape endpoint, outside the API (no CORS, no rate limit),
+// only with Authorization: Bearer $METRICS_TOKEN.
+app.use("/metrics", require("./routes/metrics.routes"));
+
 /* -------------------- ROUTES -------------------- */
 
 // All routes and their rate limiters: src/routes/index.js.

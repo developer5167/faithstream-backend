@@ -189,6 +189,24 @@ secrets are redacted. `SENTRY_TRACES_SAMPLE_RATE` (default 0) turns on
 performance tracing; `SENTRY_RELEASE` (or Render's `RENDER_GIT_COMMIT`)
 names the release.
 
+## Metrics
+`GET /metrics` (Prometheus format, outside `/api`) with
+`Authorization: Bearer $METRICS_TOKEN`; without `METRICS_TOKEN` it doesn't
+exist. Point a scraper at it (Grafana Cloud, Better Stack, …).
+- `faithstream_http_request_duration_seconds{method,route,status}`, route
+  as a template (`/songs/:id`), `unmatched` for unknown paths.
+- `faithstream_play_logs_total{verdict}`, `faithstream_payments_total{kind,result}`,
+  `faithstream_payouts_total{result}`, `faithstream_unexpected_errors_total`.
+- Read from Redis at scrape time (the worker has no HTTP port):
+  `faithstream_plays_backlog`, `faithstream_queue_jobs{queue,state}`,
+  `faithstream_worker_up`, `faithstream_worker_heartbeat_age_seconds`.
+- Process: CPU, memory, event-loop lag, GC (prom-client defaults).
+
+Suggested alerts: `faithstream_worker_up == 0` for 5m;
+`faithstream_plays_backlog > 5000`; `faithstream_queue_jobs{state="failed"}`
+rising; 5xx rate over 1% for 5m; p95 latency over 1s;
+`faithstream_payouts_total{result="failed"}` increasing.
+
 ## Audit log
 Table `admin_actions`, append-only (a trigger refuses UPDATE and DELETE).
 Each entry: actor (admin, user or system), action, target type and id,

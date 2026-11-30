@@ -54,6 +54,8 @@ const schema = z
     RAZORPAY_KEY_SECRET: prodOnly,
     RAZORPAY_WEBHOOK_SECRET: prodOnly,
     RAZORPAY_X_KEY_ID: nonEmpty.optional(), // payouts; recommended in production (below)
+    // Bearer token for GET /metrics (openssl rand -hex 32); unset = no metrics endpoint
+    METRICS_TOKEN: z.string().min(24, 'must be at least 24 characters').optional(),
 
     SMTP_HOST: prodOnly,
     SMTP_PORT: isProd ? z.coerce.number().int().positive() : z.coerce.number().int().positive().optional(),

@@ -39,6 +39,7 @@ services:
       DB_SSL: disable
       REDIS_URL: redis://redis:6379
       JWT_SECRET: local-dev-only-secret-change-me
+      METRICS_TOKEN: ${METRICS_TOKEN:-}  # METRICS_TOKEN=... docker compose up, to try /metrics
     ports: ["${FS_API_PORT:-9000}:9000"]
     depends_on:
       db: { condition: service_healthy }
