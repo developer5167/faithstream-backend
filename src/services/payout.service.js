@@ -5,6 +5,7 @@ const notificationService = require('./notification.service');
 const streamRepo = require('../repositories/stream.repo');
 const subRepo    = require('../repositories/subscription.repo');
 const { AppError } = require('../utils/errors');
+const logger = require('../config/logger');
 
 const MIN_WITHDRAWAL_AMOUNT = 100; // ₹100 minimum
 const PLATFORM_CUT = 0.30;
@@ -142,66 +143,49 @@ exports.requestWithdrawal = async (artistUserId, amount) => {
 
 // ─── Admin: Process Payout ────────────────────────────────────────────────────
 
+/**
+ * Pays out a withdrawal request.
+ *
+ * The request is claimed (PENDING -> PROCESSING) and the wallet debited in
+ * one transaction before any money moves, so a second approval finds it
+ * already claimed and a failure after the bank transfer can't leave it
+ * retryable. If the transfer fails, the debit is refunded and the request
+ * is marked FAILED. RazorpayX also gets an idempotency key per request.
+ */
 exports.approvePayoutRequest = async (requestId, adminId) => {
   const request = await payoutRepo.getPayoutRequestById(requestId);
   if (!request) throw new AppError('Payout request not found');
   if (request.status !== 'PENDING') throw new AppError(`Request is already ${request.status}`);
 
-  // Mark as PROCESSING
-  await payoutRepo.updatePayoutRequest(requestId, { status: 'PROCESSING', approved_by: adminId });
+  await withTransaction(async (client) => {
+    if (!(await payoutRepo.claimPayoutRequest(client, requestId, adminId))) {
+      throw new AppError('Request is already being processed');
+    }
+    await payoutRepo.debitWallet(request.artist_user_id, request.amount, client);
+  });
 
+  let razorpayPayoutId;
   try {
-    // Attempt Razorpay X payout
-    const razorpayPayoutId = await _sendRazorpayPayout(request);
-
-    // Debit wallet
-    await payoutRepo.debitWallet(request.artist_user_id, request.amount);
-
-    // Mark completed
-    await payoutRepo.updatePayoutRequest(requestId, {
-      status: 'COMPLETED',
-      razorpay_payout_id: razorpayPayoutId,
-    });
-
-    // Notify artist
-    notificationService.sendToUser(
-      request.artist_user_id,
-      '💰 Payout Processed',
-      `Your payout of ₹${request.amount} has been successfully processed.`,
-      { type: 'payout_processed', payout_id: requestId }
-    );
-
-    return { success: true, razorpay_payout_id: razorpayPayoutId };
-
+    razorpayPayoutId = await _sendRazorpayPayout(request);
   } catch (err) {
-    // Mark failed, restore PENDING so admin can retry
-    await payoutRepo.updatePayoutRequest(requestId, {
-      status: 'FAILED',
-      failure_reason: err.message,
+    await withTransaction(async (client) => {
+      await payoutRepo.refundWallet(client, request.artist_user_id, request.amount);
+      await payoutRepo.updatePayoutRequest(requestId, { status: 'FAILED', failure_reason: err.message }, client);
     });
     throw err;
   }
+
+  await payoutRepo.updatePayoutRequest(requestId, { status: 'COMPLETED', razorpay_payout_id: razorpayPayoutId });
+
+  notificationService.sendToUser(
+    request.artist_user_id,
+    '💰 Payout Processed',
+    `Your payout of ₹${request.amount} has been successfully processed.`,
+    { type: 'payout_processed', payout_id: requestId }
+  );
+
+  return { success: true, razorpay_payout_id: razorpayPayoutId };
 };
-
-// ─── Admin: Dashboard ─────────────────────────────────────────────────────────
-
-exports.getAdminPayoutDashboard = async () => {
-  const [stats, pendingRequests, allWallets, allEarnings] = await Promise.all([
-    payoutRepo.getPayoutStats(),
-    payoutRepo.getPayoutRequests({ status: 'PENDING' }),
-    payoutRepo.getAllWallets(),
-    payoutRepo.getAll(),
-  ]);
-
-  return { stats, pending_requests: pendingRequests, wallets: allWallets, earnings: allEarnings };
-};
-
-exports.getAllPayoutRequests = async (status) => {
-  return payoutRepo.getPayoutRequests(status ? { status } : {});
-};
-
-exports.getAll = async () => payoutRepo.getAll();
-exports.markPaid = async (id) => payoutRepo.markPaid(id);
 
 // ─── Razorpay X Payout (internal) ────────────────────────────────────────────
 
@@ -213,9 +197,13 @@ async function _sendRazorpayPayout(request) {
   const keySecret = process.env.RAZORPAY_X_KEY_SECRET;
 
   if (!keyId || !keySecret) {
-    // In development / test mode: simulate success
-    console.warn('[Payout] Razorpay X credentials not set — simulating payout success (DEV mode)');
-    return `sim_payout_${Date.now()}`;
+    // Never pretend money was sent in production: the wallet would be
+    // debited and the request marked paid with nothing transferred.
+    if (process.env.NODE_ENV === 'production') {
+      throw new AppError('Payouts are not configured (RazorpayX keys missing)', 503);
+    }
+    logger.warn('RazorpayX keys not set: simulating payout success (development only)');
+    return `sim_payout_${request.id}`;
   }
 
   const axios  = require('axios');
@@ -250,6 +238,8 @@ async function _sendRazorpayPayout(request) {
     },
     {
       auth: { username: keyId, password: keySecret },
+      // Same key for the same request: a retried call can't pay twice.
+      headers: { 'X-Payout-Idempotency': `faithstream_payout_${request.id}` },
     }
   );
 

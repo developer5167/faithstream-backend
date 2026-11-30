@@ -122,8 +122,8 @@ exports.upsertWallet = async (artistUserId) => {
   );
 };
 
-exports.debitWallet = async (artistUserId, amount) => {
-  const res = await db.query(
+exports.debitWallet = async (artistUserId, amount, client = db) => {
+  const res = await client.query(
     `UPDATE artist_wallets
      SET
        balance      = balance - $2,
@@ -135,6 +135,30 @@ exports.debitWallet = async (artistUserId, amount) => {
   );
   if (res.rowCount === 0) throw new AppError('Insufficient wallet balance');
   return res.rows[0];
+};
+
+/** Puts back a debit whose payout failed. */
+exports.refundWallet = async (client, artistUserId, amount) => {
+  await client.query(
+    `UPDATE artist_wallets
+     SET balance = balance + $2, total_paid_out = total_paid_out - $2, updated_at = NOW()
+     WHERE artist_user_id = $1`,
+    [artistUserId, amount]
+  );
+};
+
+/**
+ * Moves a PENDING request to PROCESSING. Only one caller can win, so two
+ * approvals of the same request (double click, two admins) can't both pay.
+ * @returns {Promise<boolean>} false if it was not PENDING
+ */
+exports.claimPayoutRequest = async (client, requestId, adminId) => {
+  const { rowCount } = await client.query(
+    `UPDATE artist_payout_requests SET status = 'PROCESSING', approved_by = $2
+     WHERE id = $1 AND status = 'PENDING'`,
+    [requestId, adminId]
+  );
+  return rowCount === 1;
 };
 
 exports.getAllWallets = async () => {
@@ -237,9 +261,9 @@ exports.getPayoutRequests = async (filters = {}) => {
   return res.rows.map(maskRow);
 };
 
-exports.updatePayoutRequest = async (requestId, updates) => {
+exports.updatePayoutRequest = async (requestId, updates, client = db) => {
   const { status, razorpay_payout_id, failure_reason, approved_by } = updates;
-  const res = await db.query(
+  const res = await client.query(
     `UPDATE artist_payout_requests
      SET
        status             = COALESCE($2, status),

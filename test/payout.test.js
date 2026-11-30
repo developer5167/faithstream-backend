@@ -36,7 +36,7 @@ async function wallet(artistId) {
 before(async () => { await db.query('SELECT 1'); });
 
 beforeEach(async () => {
-  await truncate('artist_earnings', 'artist_wallets', 'streams', 'songs', 'payments', 'subscriptions', 'users');
+  await truncate('artist_payout_requests', 'artist_earnings', 'artist_wallets', 'streams', 'songs', 'payments', 'subscriptions', 'users');
   artistA = await createUser('Artist A');
   artistB = await createUser('Artist B');
   listener = await createUser('Listener');
@@ -102,4 +102,44 @@ test('months are independent', async () => {
   await payoutService.calculateMonthlyPayouts('2026-11');
 
   assert.deepEqual(await wallet(artistA), { balance: 490, total_earned: 490 });
+});
+
+// ── Withdrawals ─────────────────────────────────────────────────────────────
+async function withdrawal(artistId, amount, balance = 500) {
+  await db.query(
+    `INSERT INTO artist_wallets (artist_user_id, balance, total_earned) VALUES ($1, $2, $2)
+     ON CONFLICT (artist_user_id) DO UPDATE SET balance = $2`, [artistId, balance]);
+  const { rows } = await db.query(
+    `INSERT INTO artist_payout_requests (artist_user_id, amount) VALUES ($1, $2) RETURNING id`, [artistId, amount]);
+  return rows[0].id;
+}
+const requestStatus = async (id) =>
+  (await db.query('SELECT status FROM artist_payout_requests WHERE id = $1', [id])).rows[0].status;
+
+test('approving a withdrawal debits the wallet once and completes it', async () => {
+  const id = await withdrawal(artistA, 200);
+  await payoutService.approvePayoutRequest(id, listener);
+  assert.equal(await requestStatus(id), 'COMPLETED');
+  assert.equal((await wallet(artistA)).balance, 300);
+});
+
+test('two approvals at the same moment pay once', async () => {
+  const id = await withdrawal(artistA, 200);
+  const results = await Promise.allSettled([
+    payoutService.approvePayoutRequest(id, listener),
+    payoutService.approvePayoutRequest(id, listener),
+  ]);
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+  assert.equal((await wallet(artistA)).balance, 300);
+});
+
+test('production without RazorpayX keys refuses to pay and refunds', async () => {
+  const id = await withdrawal(artistA, 200);
+  const prev = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    await assert.rejects(payoutService.approvePayoutRequest(id, listener), /not configured/);
+  } finally { process.env.NODE_ENV = prev; }
+  assert.equal(await requestStatus(id), 'FAILED');
+  assert.equal((await wallet(artistA)).balance, 500, 'nothing debited');
 });
