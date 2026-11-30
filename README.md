@@ -10,5 +10,8 @@ curl localhost:9000/api/health
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the system fits together
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): local setup, migrations, tests
+- [docs/RUNBOOKS.md](docs/RUNBOOKS.md): incidents, restores, rotating secrets
+- [docs/STAGING.md](docs/STAGING.md): the staging environment
+- [docs/LOADTEST.md](docs/LOADTEST.md): load tests and results
 - [SECURITY.md](SECURITY.md): reporting issues and security rules for contributors
 - [docs/archive/](docs/archive/): older implementation notes, kept for reference
