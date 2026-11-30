@@ -122,3 +122,9 @@ test('HLS playlist URLs use the public API origin (APP_BASE_URL), not localhost'
     if (prev === undefined) delete process.env.APP_BASE_URL; else process.env.APP_BASE_URL = prev;
   }
 });
+
+test('stream URLs need an active subscription', async () => {
+  const r = await call(`/stream/${songOfOther}/url`, { token: tokenFor(user) });
+  assert.equal(r.status, 403);
+  assert.match(r.body.error, /Subscription required/);
+});

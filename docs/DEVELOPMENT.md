@@ -113,6 +113,10 @@ Browse it with any OpenAPI viewer, e.g. paste it into editor.swagger.io.
 npm run test:db                                                    # create + migrate faithstream_test
 TEST_DATABASE_URL=postgres://faithstream:faithstream@localhost:55432/faithstream_test npm test
 ```
+`npm run test:coverage` runs the same tests and fails if line, branch or
+function coverage of `src/` drops below the floors in `package.json` (CI runs
+this). When coverage goes up, raise the floors; don't lower them.
+
 Tests use Node's built-in runner (`node:test`) against a real, migrated
 Postgres. They truncate tables, so `TEST_DATABASE_URL` must never point at a
 real database (the helper refuses obvious production URLs).

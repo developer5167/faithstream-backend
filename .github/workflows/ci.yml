@@ -46,7 +46,9 @@ jobs:
         run: |
           DATABASE_URL=$TEST_DATABASE_URL npm run migrate -- down
           DATABASE_URL=$TEST_DATABASE_URL npm run migrate -- up
-      - run: npm test
+      # Tests, failing if coverage drops below the floors in package.json
+      # (test:coverage). Raise the floors as coverage improves; never lower them.
+      - run: npm run test:coverage
 
   audit:
     runs-on: ubuntu-latest
