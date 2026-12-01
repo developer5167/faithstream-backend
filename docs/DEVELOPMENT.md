@@ -115,7 +115,8 @@ TEST_DATABASE_URL=postgres://faithstream:faithstream@localhost:55432/faithstream
 ```
 `npm run test:coverage` runs the same tests and fails if line, branch or
 function coverage of `src/` drops below the floors in `package.json` (CI runs
-this). When coverage goes up, raise the floors; don't lower them.
+this). When coverage goes up, raise the floors; don't lower them. Set them
+from CI's numbers (Node 22): newer Node versions measure a little higher.
 
 Tests use Node's built-in runner (`node:test`) against a real, migrated
 Postgres. They truncate tables, so `TEST_DATABASE_URL` must never point at a

@@ -16,7 +16,7 @@
     "openapi": "node scripts/openapi.js",
     "check-env": "node -e \"require('./src/config/env');const {warnings}=require('./src/config/validateEnv').validateEnv();warnings.forEach(w=>console.warn('WARNING: '+w));console.log('Environment OK')\"",
     "test": "node --test --test-concurrency=1 --test-force-exit \"test/**/*.test.js\"",
-    "test:coverage": "node --test --test-concurrency=1 --test-force-exit --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-lines=65 --test-coverage-branches=80 --test-coverage-functions=47 \"test/**/*.test.js\"",
+    "test:coverage": "node --test --test-concurrency=1 --test-force-exit --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-lines=64 --test-coverage-branches=80 --test-coverage-functions=46 \"test/**/*.test.js\"",
     "test:db": "sh scripts/test-db.sh"
   },
   "name": "faithstream-backend",
